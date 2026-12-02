@@ -145,6 +145,35 @@ Detection tuning (motion zones, sensitivity, advanced motion) moves that
 window earlier; nothing in HA can. A local PIR aimed at the walkway, firing
 `camera.record` over Zigbee, is the only genuinely faster trigger.
 
+### Ring dashboard
+
+`dashboards/ring.yaml` is a declarative YAML dashboard (registered as
+`ring-dashboard` in `configuration.yaml` and copied to `/var/lib/hass/dashboards/`
+at activation, like `dashboards/system.yaml`). It covers everything ring-mqtt
+publishes: the alarm panel (arm home/away, siren, system status), the base
+station, the doorbell (snapshot only), the six contact sensors (front door,
+garage, roof, living-room balcony, and the Aaron and Dale balcony doors) and the
+mailbox motion sensor, plus battery, comm status, tamper, keypad and
+bypass/chirp controls, and a 24 h history graph.
+
+ring-mqtt only enumerates a location's devices at **startup**. A sensor added in
+the Ring app does not reach HA until the bridge is restarted
+(`systemctl restart podman-ring-mqtt` on coruscant) — that is how the Aaron and
+Dale balcony doors first appeared. The restart refreshes the Ring token and
+re-runs MQTT discovery, so HA creates the new entities without a re-pair.
+
+`camera.front_door_ring_doorbell_stream` is deliberately absent — see
+[Never put a live camera on a dashboard](#never-put-a-live-camera-on-a-dashboard).
+The dashboard uses `camera.front_door_snapshot` instead.
+
+`sensor.*_info` is Ring's own `commStatus` (`ok`/`error`), **not** HA
+availability. When a sensor stops reporting, HA keeps showing its last contact
+state — `error` plus the `lastCommTime` attribute rows are how the dashboard
+makes a dead sensor visible. Check them first when a door shows an implausible
+state. Editing the file needs no HA restart for content changes (Lovelace
+re-reads YAML on reload), but adding/renaming the dashboard entry in
+`configuration.yaml` does.
+
 ## WiZ lights
 
 WiZ bulbs (Philips Smart LED with WiZ Connected, plus the ~20 white-label
@@ -460,7 +489,10 @@ calories) that the dashboard's Workout Log card renders.
 - Reuses the **same Google Cloud OAuth client** as the stock `google_health`
   integration (add it under the `google_health_workouts` domain in
   Settings → Devices & Services → Application Credentials, or the box may
-  already have it pre-registered).
+  already have it pre-registered). The client is a Google Auth Platform
+  **Personal mode** project, created 2026-11-19: only its creating Google
+  account (`rexforddrive@gmail.com`) can authorize it, and its refresh tokens
+  do not expire after the 7 days that Testing-mode apps impose.
 - Requires the `activity_and_fitness.readonly` OAuth scope.
 - Polls every 10 minutes; sensors are `sensor.last_workout_*` and
   `sensor.workouts_last_30_days`.

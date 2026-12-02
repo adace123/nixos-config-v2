@@ -100,12 +100,13 @@ in
         approval.write = "allow";
         approval.ast_edit = "allow";
       };
-      # Transcript noise: `hideToolActivity` keeps tool calls/results out of
-      # the transcript (the TUI still shows status rows), which also quiets
-      # web_search output. There is no per-tool "hide web_search results"
-      # knob — `web_search.enabled = false` is the only way to silence it, and
-      # that removes the tool entirely.
-      display.hideToolActivity = true;
+      # Transcript noise: `toolActivity = "hidden"` keeps tool calls/results
+      # out of the transcript (the TUI still shows status rows), which also
+      # quiets web_search output. This replaces the boolean
+      # `display.hideToolActivity` OMP migrated away from in 19.x. There is no
+      # per-tool "hide web_search results" knob — `web_search.enabled = false`
+      # is the only way to silence it, and that removes the tool entirely.
+      display.toolActivity = "hidden";
       # Scores cited below are the Artificial Analysis Intelligence Index
       # v5.0.2, read from artificialanalysis.ai; CommandCode's per-model pages
       # still publish v4.3 and are not comparable with them.
@@ -186,11 +187,9 @@ in
       # Retry fallback chains: the active chat model's primary is its
       # `modelRoles.<role>` above; these are the ordered fallbacks walked on
       # provider errors (429s, quota walls, outages) when
-      # `retry.modelFallback` is on (the default). Every role, primary and
-      # fallback, is a commandcode selector, so these cover a model-level
-      # quota wall or a single upstream model going down — not a full
-      # provider outage. Cross-family where it matters: default/slow fall back
-      # across DeepSeek/Muse/GLM so one model failing doesn't kill the turn.
+      # `retry.modelFallback` is on (the default). Cross-family where it
+      # matters: default/slow fall back across DeepSeek/Muse/GLM so one model
+      # failing doesn't kill the turn.
       # The Muse contributor endpoint is used strictly for the `slow` primary
       # and kept out of every fallback chain, so data-use exposure is limited to
       # the role that deliberately chose it. Default and advisor fall back to
@@ -203,32 +202,83 @@ in
       # (~2.1k req/mo) is the `vision` primary — rare enough that the thin pool
       # never binds — and only the last leg of default and advisor. Designer
       # fallback matches `:medium` effort; smol/tiny/commit fallbacks pin
-      # `:low` effort to stay cheap — nothing reasons from their output. Every
-      # role has at least two fallback stages.
+      # `:low` effort to stay cheap — nothing reasons from their output.
+      #
+      # Cross-provider tail: the first two legs of every chain stay inside
+      # commandcode, which covers a per-model pool running out (the GOAT plan
+      # meters each model separately) but not the plan itself going dry — a
+      # 5h/weekly credit wall fails every commandcode selector at once, which
+      # leaves a commandcode-only chain with nothing to walk to. The last two
+      # legs are OpenCode Zen's free tier: `*-free` models at $0/0 per 1M, with
+      # no plan quota to exhaust and a rate limit instead (see below).
+      #
+      # Prerequisite: `opencode-zen` is an API-key provider, so `omp login
+      # opencode-zen` (https://opencode.ai/auth) is how the key gets stored —
+      # and it is why `retry.usageAwareFallback` stays off: that path
+      # deliberately excludes plain API keys, so these legs only ever fire on a
+      # provider error.
+      #
+      # Measured on 2026-11-18, after refreshing the key: the free tier does
+      # not serve on demand. Every `*-free` call answers
+      # `429 FreeUsageLimitError` with `retry-after` ≈ 85 minutes
+      # (account-wide, so a new key does not reset it), and the calls that do
+      # succeed land on a rotated OpenCode Go credential — the cancelled plan's
+      # keys, valid only until that period ends. Treat these two legs as
+      # best-effort: they cost nothing, they serve when the window happens to be
+      # open, and they fast-fail otherwise. They are not a guarantee.
+      #
+      # The free catalog is also volatile: it went from 46 entries to 11 in a
+      # day, so a selector here can start answering `Model … not found` without
+      # any config change. Re-check every `opencode-zen/*` leg against
+      # `omp models --json` before touching this list.
+      #
+      # Model choice is conservative where the choice is real: the DeepSeek
+      # free entry is the same upstream family as the commandcode default,
+      # `hy4-flash-free` and `nemotron-3.5-super-vl-free` keep a 1M window (the
+      # DeepSeek free entry drops to 200k), and every vision leg is one of those
+      # two image-capable free entries. The contributor-endpoint free model
+      # (`muse-spark-1.3-contributor-free`) is excluded like its paid twin, so
+      # training-data exposure stays limited to the `slow` primary.
+      #
+      # `agentModelOverrides.security-reviewer` names a model outside every
+      # role, so it gets its own model-selector key, which OMP matches whenever
+      # that model is active regardless of role.
       retry.fallbackChains = {
         default = [
           "commandcode/z-ai/glm-5.3-flash:high"
           "commandcode/meta/muse-spark-1.3:high"
+          "opencode-zen/deepseek-v4.1-flash-free:high"
+          "opencode-zen/hy4-flash-free:high"
         ];
         smol = [
           "commandcode/z-ai/glm-5.3-flash:low"
           "commandcode/deepseek/deepseek-v4.1-flash:low"
+          "opencode-zen/mimo-v2.6-flash-free:low"
+          "opencode-zen/flint-40b-free:low"
         ];
         slow = [
           "commandcode/deepseek/deepseek-v4.1-flash:high"
           "commandcode/z-ai/glm-5.3-flash:high"
+          "opencode-zen/deepseek-v4.1-flash-free:high"
+          "opencode-zen/hy4-flash-free:high"
         ];
         advisor = [
           "commandcode/deepseek/deepseek-v4.1-flash:high"
           "commandcode/meta/muse-spark-1.3:high"
+          "opencode-zen/hy4-flash-free:high"
+          "opencode-zen/deepseek-v4.1-flash-free:high"
         ];
         task = [
           "commandcode/deepseek/deepseek-v4.1-flash-fast:high"
           "commandcode/z-ai/glm-5.3-flash:high"
+          "opencode-zen/deepseek-v4.1-flash-free:high"
+          "opencode-zen/hy4-flash-free:high"
         ];
         plan = [
           "commandcode/Qwen/Qwen3.8-Max-0902:xhigh"
           "commandcode/z-ai/glm-5.3-flash:high"
+          "opencode-zen/hy4-flash-free:high"
+          "opencode-zen/deepseek-v4.1-flash-free:high"
         ];
         designer = [
           "commandcode/Qwen/Qwen3.8-Max-0902:medium"
@@ -239,10 +289,14 @@ in
         commit = [
           "commandcode/deepseek/deepseek-v4.1-flash:low"
           "commandcode/z-ai/glm-5.3-flash:low"
+          "opencode-zen/flint-40b-free:low"
+          "opencode-zen/deepseek-v4.1-flash-free:low"
         ];
         tiny = [
           "commandcode/deepseek/deepseek-v4.1-flash:low"
           "commandcode/z-ai/glm-5.3-flash:low"
+          "opencode-zen/mimo-v2.6-flash-free:low"
+          "opencode-zen/flint-40b-free:low"
         ];
         vision = [
           "commandcode/deepseek/deepseek-v4.1-flash:high"
@@ -250,7 +304,25 @@ in
           "opencode-zen/hy4-flash-free:medium"
           "opencode-zen/nemotron-3.5-super-vl-free:medium"
         ];
+        "commandcode/xiaomi/mimo-v2.6-pro" = [
+          "commandcode/z-ai/glm-5.3-flash:high"
+          "opencode-zen/deepseek-v4.1-flash-free:high"
+          "opencode-zen/hy4-flash-free:high"
+        ];
       };
+      # A commandcode model that has hit its 5h/weekly wall answers 429/402
+      # immediately. Off (the default), a turn whose thinking is signed by that
+      # model keeps retrying it through `retry.maxRetries` (10 doublings from
+      # 500ms) before the chain is reached at all — minutes of stalling on a
+      # wall that will not move inside the turn. On, the rate-limit error walks
+      # the chain straight away, so a per-model pool that is spent moves to the
+      # cross-family leg instead of burning the backoff budget.
+      #
+      # `retry.usageAwareFallback` stays off: it would only spend the same
+      # plan-wide credits on another commandcode model, and there is no
+      # external plan for the reserve margin to protect. Turn it on together
+      # with real cross-provider legs, not before them.
+      retry.rateLimitWalksChain = true;
       # Autonomous memory: project-scoped summaries/lessons from persisted
       # sessions, injected as a Memory Guidance block at startup
       # (`memory://root`, `memory://root/MEMORY.md`, `memory://root/learned.md`

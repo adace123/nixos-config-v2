@@ -119,6 +119,10 @@ with Homebrew's Full Disk Access error under activation's root context, which
 aborts the switch instead of removing it — so an undeclared one keeps failing
 every activation until it is declared or removed by hand.
 
+The reverse also fails: an app copied to `/Applications` by hand (never
+brew-installed) cannot be adopted — declaring its cask makes `brew bundle`
+abort with an install error instead, so leave that cask out.
+
 A formula or cask from a non-official tap also has to be trusted: Homebrew
 6.0.0 and later refuses to load it from an untrusted tap. Declare the tap in
 `taps` with `trusted = true` (a bare `"user/repo"` defaults to untrusted), or

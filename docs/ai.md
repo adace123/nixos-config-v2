@@ -37,7 +37,7 @@ under [docs/darwin.md → Ollama](darwin.md#ollama).
 ## OMP (`omp.nix`)
 
 OMP (oh-my-pi) is managed through the official `omp` flake input, pinned in
-`flake.nix` to release `v18.16.0`. Its flake exports both the package and the
+`flake.nix` to release `v19.4.1`. Its flake exports both the package and the
 Home Manager module used by `modules/home/ai/omp.nix`; the package builds from
 source, so the initial build is slower than the `llm-agents` cache-backed
 packages. `just update` keeps the release tag; update the URL deliberately
@@ -56,9 +56,10 @@ removed the leftover formula at the first activation after the Nix package
 landed.
 
 The Catppuccin theme base is vendored in `omp-dark-catppuccin.json`. When the
-pinned OMP source updates, compare its tokens with
-`packages/tui/src/theme/theme-schema.json` from `inputs.omp`; add newly required
-tokens or OMP falls back to its builtin `dark` theme. The v18.16.0 flake does
+pinned OMP source updates, compare its tokens with `FOREGROUND_KEYS` and
+`BACKGROUND_KEYS` in `packages/tui/src/theme/schema.ts` from `inputs.omp` (the
+19.x source replaced the standalone `theme-schema.json`); add newly required
+tokens or OMP falls back to its builtin `dark` theme. The v19.4.1 flake does
 not ship a standalone `dark-catppuccin.json` to recopy.
 
 Model roles (`modelRoles`, thinking suffix after `:`):
@@ -112,20 +113,59 @@ Model roles (`modelRoles`, thinking suffix after `:`):
 for the reviewer and security-reviewer, which are already the independent check.
 
 Fallbacks: `retry.fallbackChains` covers every role above (`default`, `smol`,
-`slow`, `advisor`, `task`, `plan`, `designer`, `commit`, `tiny`, `vision`) and
-walks ordered alternates on provider errors (429s, quota walls, outages). Every
-role, primary and fallback, is a `commandcode` selector, so the chains cover a
-model-level quota wall or one model going down, not a whole-provider outage;
-they stay cross-family where it matters (DeepSeek ↔ Muse ↔ GLM ↔ Qwen) and give
-every role at least two fallback stages. The Muse contributor endpoint is kept
-strictly to the `slow` primary and purged from all fallback chains — default and
-advisor fall back to standard non-contributor endpoints. Designer matches
-`:medium` effort on Qwen 3.8 Max then falls back to DeepSeek; task falls back to
-the fast DeepSeek SKU then GLM; `smol`/`tiny`/`commit` fallbacks pin `:low`
-effort to stay cheap. GLM-5.3-Flash fan-in (advisor primary, plus a fallback
-leg of default/plan/slow/task/vision) is deliberate: cheap, ~59k req/mo, the
-deepest pool after DeepSeek. Muse Spark 1.3 standard (~2.1k req/mo) is the
-`vision` primary and the last leg of default and advisor.
+`slow`, `advisor`, `task`, `plan`, `designer`, `commit`, `tiny`, `vision`) plus
+one model-selector key for `commandcode/xiaomi/mimo-v2.6-pro` —
+`agentModelOverrides.security-reviewer` names a model outside every role, and a
+model-selector key matches whenever that model is active, whatever role started
+the turn. The first two legs of every chain are `commandcode` selectors,
+cross-family where it matters (DeepSeek ↔ Muse ↔ GLM ↔ Qwen), so they cover a
+**model-level** pool running out — the GOAT plan meters each model separately —
+but not a plan-wide 5h/weekly credit wall, which fails every `commandcode`
+selector at once.
+
+The chains end on OpenCode Zen's free tier: two `*-free` legs per role, $0 per
+1M. Measured on 2026-11-18 after refreshing the key, that tier does not serve on
+demand: every call answers `429 FreeUsageLimitError` with `retry-after` ≈ 85
+minutes (account-wide — a new key does not reset it), and the calls that do
+succeed land on a rotated OpenCode Go credential, i.e. the cancelled plan's keys,
+valid only until that period ends. Treat the legs as best-effort: free, serving
+when the window happens to be open, fast-failing otherwise. The free catalog is
+volatile too (46 entries fell to 11 in a day), so a selector can start answering
+`Model … not found` with no config change — re-check every `opencode-zen/*` leg
+against `omp models --json`. Model choice is conservative where the choice is
+real: the free DeepSeek entry mirrors the commandcode default's family, and
+`hy4-flash-free` and `nemotron-3.5-super-vl-free` keep a 1M window (the DeepSeek
+entry is 200k); every vision leg is one of the image-capable free entries
+(`hy4-flash-free`, `nemotron-3.5-super-vl-free`). The contributor-endpoint free
+model is excluded like its paid twin, so training-data exposure stays limited to
+the `slow` primary.
+
+Prerequisite: `opencode-zen` is an API-key provider, so `omp login opencode-zen`
+(opens <https://opencode.ai/auth>) is how the key is stored. That is also why
+`retry.usageAwareFallback` stays off: the path excludes plain API keys, and these
+legs only ever fire on a provider error.
+
+Not encoded: GitHub Copilot (declined), OpenCode Go (plan cancelled; it answers
+only until the current period ends), OpenRouter (pay-per-token, balance too
+small for a long request), and local Ollama (a 9B ternary build that produced no
+output within three minutes).
+
+The Muse contributor endpoint is kept strictly to the `slow` primary and purged
+from all fallback chains — default and advisor fall back to standard
+non-contributor endpoints. Designer matches `:medium` effort on Qwen 3.8 Max
+then falls back to DeepSeek; task falls back to the fast DeepSeek SKU then GLM;
+`smol`/`tiny`/`commit` fallbacks pin `:low` effort to stay cheap. GLM-5.3-Flash
+fan-in (advisor primary, plus a fallback leg of default/plan/slow/task/vision)
+is deliberate: cheap, ~59k req/mo, the deepest pool after DeepSeek. Muse Spark
+1.3 standard (~2.1k req/mo) is the `vision` primary and the last leg of default
+and advisor.
+
+Retry behaviour: `retry.rateLimitWalksChain = true` walks a chain on the first
+rate-limit error instead of retrying the walled model through `retry.maxRetries`
+(10 doublings from 500ms — minutes of stalling on a wall that cannot move inside
+the turn), so a spent per-model pool reaches the cross-family leg immediately.
+A provider-wide wall now walks to the Zen free legs instead of ending the turn
+outright — subject to that ~85-minute rate limit, so it can still end the turn.
 
 Memory: `memory.backend = "local"` builds project-scoped summaries/lessons
 from persisted sessions, injected as a Memory Guidance block at startup
@@ -134,7 +174,8 @@ from persisted sessions, injected as a Memory Guidance block at startup
 so durable lessons land in `learned.md`.
 
 Display: `hideThinkingBlock = true` hides reasoning;
-`display.hideToolActivity = true` keeps tool calls/results (including
+`display.toolActivity = "hidden"` (formerly the boolean
+`display.hideToolActivity`) keeps tool calls/results (including
 `web_search` output) out of the transcript. There is no per-tool "hide
 web_search results" knob — `web_search.enabled = false` removes the tool
 entirely. `theme.dark = "dark-catppuccin-blocks"` is a derived catppuccin
