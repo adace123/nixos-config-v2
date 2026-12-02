@@ -224,6 +224,8 @@ in
         designer = [
           "commandcode/Qwen/Qwen3.8-Max-0902:medium"
           "commandcode/deepseek/deepseek-v4.1-flash:high"
+          "opencode-zen/hy4-flash-free:medium"
+          "opencode-zen/nemotron-3.5-super-vl-free:medium"
         ];
         commit = [
           "commandcode/deepseek/deepseek-v4.1-flash:low"
@@ -236,6 +238,8 @@ in
         vision = [
           "commandcode/deepseek/deepseek-v4.1-flash:high"
           "commandcode/z-ai/glm-5.3-flash:high"
+          "opencode-zen/hy4-flash-free:medium"
+          "opencode-zen/nemotron-3.5-super-vl-free:medium"
         ];
       };
       # Autonomous memory: project-scoped summaries/lessons from persisted

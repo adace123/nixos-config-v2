@@ -210,6 +210,7 @@ commit kinds that are exempt, live in
 - fix(security): pin the agent and bootstrap supply chain
 - fix(ci): require an approval gate on both deploy environments
 - fix(secrets): ignore .env, which direnv exports into every process here
+- fix(omp): replace removed OpenCode Zen free legs in the designer and vision fallback chains
 
 ## [2026.10.07.3] - 2026-10-07
 
