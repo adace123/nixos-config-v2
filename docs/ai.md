@@ -84,27 +84,32 @@ Model roles (`modelRoles`, thinking suffix after `:`):
 - **`task` — `commandcode/deepseek/deepseek-v4.1-flash:high`**: general
   subagent work; the same model as `default` so parallel workers draw on the
   largest allowance.
-- **`plan` — `commandcode/Qwen/Qwen3.8-Max-0902:xhigh`**: plan-mode
-  architecture. Cross-family from DeepSeek/Muse/GLM, 1M context, ~1.3k
-  requests/month. `xhigh` because the model declares low/medium/xhigh only.
+- **`plan` — `commandcode/amazon/ergo-1.0`**: plan-mode architecture.
+  Cross-family from DeepSeek/Muse/GLM, 1M context, ~6.9k requests/month.
+  Artificial Analysis v5.0.2 scores it 38 — above Muse Spark 1.3 (37), Haiku 5.5
+  (37) and the Qwen 0902 it replaces (34) — while its $0.03/M cache-read rate
+  keeps a plan request ~5× cheaper than the Qwen. CommandCode's model page still
+  reports v4.3 and calls it "not yet scored". No `:effort` (the commandcode
+  entry declares no thinking levels); text-only, so the fallback chain keeps
+  Qwen 0902 for image-bearing plans.
 - **`designer` — `commandcode/claude-sonnet-5-5:medium`**: UI/UX work. The
-  highest-scored model on the plan (56.0) with native vision, but only ~$10
-  allowance; the fallback drops to Qwen when it runs out.
+  highest-scored model on the plan (55, AA v5.0.2) with native vision, but only
+  ~$10 allowance; the fallback drops to Qwen when it runs out.
 - **`commit` — `commandcode/claude-haiku-5-5`**: single-shot, diff-heavy
   commit messages. No `:effort` — the commandcode entry declares no thinking
   levels. Keep inputs under 100k, where the long-context tier starts.
 - **`tiny` — `commandcode/xiaomi/mimo-v2.6-flash`**: titles, memory
   summaries, speech cleanup; cheapest output, 1M context.
 - **`vision` — `commandcode/meta/muse-spark-1.3:high`**: image inspection. The
-  strongest declared-vision model that keeps a whole pool to itself (48.1,
-  $1.25/$4.25 per 1M, 1M context); Sonnet 5.5 scores higher but its $10
-  allowance belongs to `designer`, and the role is too rare for ~2.1k
+  strongest declared-vision model that keeps a whole pool to itself (37,
+  $1.25/$4.25 per 1M, 1M context, AA v5.0.2); Sonnet 5.5 scores higher but its
+  $10 allowance belongs to `designer`, and the role is too rare for ~2.1k
   requests/month to bind.
 
 `task.agentModelOverrides.security-reviewer =
 "commandcode/xiaomi/mimo-v2.6-pro"` puts security review on a fourth family
-(46.3, $0.435/$0.87 per 1M); `task.agentAdvisor` turns the advisor off for the
-reviewer and security-reviewer, which are already the independent check.
+(30, $0.435/$0.87 per 1M, AA v5.0.2); `task.agentAdvisor` turns the advisor off
+for the reviewer and security-reviewer, which are already the independent check.
 
 Fallbacks: `retry.fallbackChains` covers every role above (`default`, `smol`,
 `slow`, `advisor`, `task`, `plan`, `designer`, `commit`, `tiny`, `vision`) and

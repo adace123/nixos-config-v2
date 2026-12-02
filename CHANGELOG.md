@@ -93,6 +93,7 @@ commit kinds that are exempt, live in
 - feat(darwin): replace Docker Desktop and colima with Kiri
 - feat(omniwm): show Kiri's engine state and containers in the OmniShell bar
 - feat(claude): keep worktrees under .claude/worktrees and sweep merged ones daily
+- feat(omp): move the plan role to Amazon Ergo 1.0, now scored by Artificial Analysis
 
 ### Changed
 

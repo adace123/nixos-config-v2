@@ -106,6 +106,9 @@ in
       # knob — `web_search.enabled = false` is the only way to silence it, and
       # that removes the tool entirely.
       display.hideToolActivity = true;
+      # Scores cited below are the Artificial Analysis Intelligence Index
+      # v5.0.2, read from artificialanalysis.ai; CommandCode's per-model pages
+      # still publish v4.3 and are not comparable with them.
       modelRoles = {
         # Normal interactive work: commandcode deepseek-v4.1-flash (native
         # vision, 1M ctx, 66K max out). Thinking level pins reasoning effort;
@@ -134,16 +137,22 @@ in
         # draw on the plan's largest allowance (~256k requests/month) instead
         # of draining a small one.
         task = "commandcode/deepseek/deepseek-v4.1-flash:high";
-        # Plan-mode architecture: cross-family from DeepSeek/Muse/GLM, 45.4,
-        # 1M context, ~1.3k requests/month for bursty planning. `xhigh` because
-        # this model declares low/medium/xhigh and no plain `high`.
-        plan = "commandcode/Qwen/Qwen3.8-Max-0902:xhigh";
-        # UI/UX work: the highest-scored model on the plan (56.0) with native
-        # vision and 1M context, but only ~$10/month. Designer runs are
+        # Plan-mode architecture: cross-family from DeepSeek/Muse/GLM, 1M
+        # context, ~6.9k requests/month and $0.03/M cache reads (5x cheaper per
+        # request than the Qwen it replaces). Artificial Analysis v5.0.2 scores
+        # it 38 (#2/35 in class), above Muse Spark 1.3 (37), Haiku 5.5 (37) and
+        # the old Qwen 0902 pick (34); CommandCode's own model page still says
+        # "not yet scored" because it reports v4.3. No `:effort` suffix — the
+        # commandcode entry declares no thinking levels. Text-only, so the
+        # fallback keeps Qwen 0902 for image-bearing plans.
+        plan = "commandcode/amazon/ergo-1.0";
+        # UI/UX work: the highest-scored model on the plan (55, AA v5.0.2) with
+        # native vision and 1M context, but only ~$10/month. Designer runs are
         # occasional, and the fallback chain drops to Qwen when it runs out.
         designer = "commandcode/claude-sonnet-5-5:medium";
         # Commit messages: single-shot, diff-heavy, judgment over speed.
-        # Haiku 5.5 scores 43.4 at $0.10/$0.50 per 1M (~29.9k requests/month).
+        # Haiku 5.5 scores 37 (AA v5.0.2) at $0.10/$0.50 per 1M (~29.9k
+        # requests/month).
         # The commandcode entry declares no thinking levels, so no `:effort`;
         # the 1M window bills at the long-context tier past 100k input, which
         # commit diffs never reach.
@@ -152,20 +161,20 @@ in
         # MiMo Flash's 1M context keeps long session summaries safe.
         tiny = "commandcode/xiaomi/mimo-v2.6-flash";
         # Image inspection: the strongest declared-vision model that still has
-        # a whole monthly pool to itself. Muse Spark 1.3 scores 48.1 at
+        # a whole monthly pool to itself. Muse Spark 1.3 scores 37 at
         # $1.25/$4.25 per 1M with 1M context and native vision, ahead of Gemini
-        # 3.8 Flash (40.9, $1.50/$7.50) on both intelligence and price at the
-        # same $0.15 cache rate, and the role is rare enough that its ~2.1k
-        # requests/month never bind. Sonnet 5.5 (56.0) scores higher but its
-        # $10 allowance belongs to `designer`. The DeepSeek default and
+        # 3.8 Flash (31, $1.50/$7.50) on both intelligence and price at the
+        # same $0.15 cache rate (AA v5.0.2), and the role is rare enough that
+        # its ~2.1k requests/month never bind. Sonnet 5.5 (55) scores higher
+        # but its $10 allowance belongs to `designer`. The DeepSeek default and
         # GLM-5.3-Flash both declare vision on their own entries, hence they
         # back the fallback.
         vision = "commandcode/meta/muse-spark-1.3:high";
       };
       # Independent security review: MiMo V2.6 Pro is a distinct family from
       # the DeepSeek default, the Muse reviewer, and the Qwen planner; it
-      # scores 46.3 at $0.435/$0.87 per 1M. The entry declares no thinking
-      # levels, so no `:effort` suffix.
+      # scores 30 (AA v5.0.2) at $0.435/$0.87 per 1M. The entry declares no
+      # thinking levels, so no `:effort` suffix.
       task.agentModelOverrides.security-reviewer = "commandcode/xiaomi/mimo-v2.6-pro";
       # The reviewer and security-reviewer already are the independent check;
       # stacking the advisor on them doubles review cost for a second opinion
@@ -218,7 +227,7 @@ in
           "commandcode/z-ai/glm-5.3-flash:high"
         ];
         plan = [
-          "commandcode/xai/grok-4.7:high"
+          "commandcode/Qwen/Qwen3.8-Max-0902:xhigh"
           "commandcode/z-ai/glm-5.3-flash:high"
         ];
         designer = [
