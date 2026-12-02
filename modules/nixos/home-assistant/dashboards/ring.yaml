@@ -1,0 +1,332 @@
+# Ring dashboard (ring-mqtt entities over MQTT discovery).
+#
+# Declarative YAML: copied to /var/lib/hass/dashboards/ring.yaml at activation
+# and registered as "ring-dashboard" in configuration.yaml.
+#
+# Deliberately absent: camera.front_door_ring_doorbell_stream. A live view wakes
+# the battery doorbell for a ~20s Ring session per render and Ring suppresses
+# motion/ding alerts while streaming (see docs/home-assistant.md, "Never put a
+# live camera on a dashboard"). camera.front_door_snapshot is a still image.
+#
+# sensor.*_info is the device's Ring commStatus (ok/error), not HA availability:
+# a sensor that stopped reporting still shows its last on/off here. The
+# lastCommTime attribute rows make that visible.
+title: Ring
+views:
+  - title: Ring
+    path: ring
+    icon: mdi:shield-home
+    type: sections
+    max_columns: 3
+    sections:
+      - type: grid
+        cards:
+          - type: heading
+            heading: Alarm system
+            heading_style: title
+            icon: mdi:shield-home
+          - type: tile
+            entity: alarm_control_panel.beverly_hills_alarm
+            name: Alarm
+            features_position: bottom
+            features:
+              - type: alarm-modes
+                modes:
+                  - armed_home
+                  - armed_away
+          - type: tile
+            entity: switch.beverly_hills_alarm_siren
+            name: Siren
+            features_position: bottom
+            features:
+              - type: toggle
+          - type: tile
+            entity: sensor.beverly_hills_alarm_info
+            name: System status
+          - type: tile
+            entity: binary_sensor.beverly_hills_alarm_tamper
+            name: Panel tamper
+          - type: heading
+            heading: Base station
+            heading_style: title
+            icon: mdi:access-point
+          - type: tile
+            entity: sensor.beverly_hills_base_station_info
+            name: Power
+          - type: tile
+            entity: sensor.beverly_hills_base_station_wireless
+            name: WiFi signal
+          - type: tile
+            entity: number.beverly_hills_base_station_volume
+            name: Volume
+          - type: tile
+            entity: binary_sensor.beverly_hills_base_station_tamper
+            name: Tamper
+      - type: grid
+        cards:
+          - type: heading
+            heading: Front door doorbell
+            heading_style: title
+            icon: mdi:doorbell-video
+          # picture-entity with camera_view: auto is only safe because this is the
+          # snapshot camera (no stream to fall back to). Keep it that way.
+          - type: picture-entity
+            entity: camera.front_door_snapshot
+            name: Snapshot
+            camera_view: auto
+            fit_mode: cover
+            show_state: false
+            grid_options:
+              columns: full
+          - type: tile
+            entity: binary_sensor.front_door_motion
+            name: Motion
+          - type: tile
+            entity: binary_sensor.front_door_ding
+            name: Ding
+          - type: tile
+            entity: switch.front_door_motion_detection
+            name: Motion detection
+            features_position: bottom
+            features:
+              - type: toggle
+          - type: tile
+            entity: switch.front_door_live_stream
+            name: Live stream (on demand)
+            features_position: bottom
+            features:
+              - type: toggle
+          - type: tile
+            entity: button.front_door_take_snapshot
+            name: Take snapshot
+          - type: tile
+            entity: sensor.front_door_battery_2
+            name: Battery
+          - type: tile
+            entity: sensor.front_door_wireless
+            name: WiFi signal
+      - type: grid
+        cards:
+          - type: heading
+            heading: Doors & motion
+            heading_style: title
+            icon: mdi:door-open
+          - type: tile
+            entity: binary_sensor.front_door
+            name: Front door contact
+            vertical: false
+            features_position: bottom
+          - type: tile
+            entity: binary_sensor.garage_door
+            name: Garage door
+            vertical: false
+            features_position: bottom
+          - type: tile
+            entity: binary_sensor.living_room_balcony
+            name: Living room balcony
+            vertical: false
+            features_position: bottom
+          - type: tile
+            entity: binary_sensor.aaron_balcony_door
+            name: Aaron balcony door
+            vertical: false
+            features_position: bottom
+          - type: tile
+            entity: binary_sensor.dale_balcony_door
+            name: Dale balcony door
+            vertical: false
+            features_position: bottom
+          - type: tile
+            entity: binary_sensor.roof_door
+            name: Roof door
+            vertical: false
+            features_position: bottom
+          - type: tile
+            entity: binary_sensor.mailbox
+            name: Mailbox
+            vertical: false
+            features_position: bottom
+      - type: grid
+        cards:
+          - type: heading
+            heading: Battery
+            heading_style: title
+            icon: mdi:battery-heart-variant
+          - type: entities
+            entities:
+              - entity: sensor.front_door_battery
+                name: Front door contact
+              - entity: sensor.garage_door_battery
+                name: Garage door
+              - entity: sensor.living_room_balcony_battery
+                name: Living room balcony
+              - entity: sensor.aaron_balcony_door_battery
+                name: Aaron balcony door
+              - entity: sensor.dale_balcony_door_battery
+                name: Dale balcony door
+              - entity: sensor.roof_door_battery
+                name: Roof door
+              - entity: sensor.mailbox_battery
+                name: Mailbox
+              - entity: sensor.ring_security_system_keypad_battery
+                name: Keypad
+              - entity: sensor.front_door_battery_2
+                name: Doorbell
+      - type: grid
+        cards:
+          - type: heading
+            heading: Comm status
+            heading_style: title
+            icon: mdi:lan-disconnect
+          - type: markdown
+            content: >-
+              `error` means Ring has not heard from the device since the shown last-comm time, even though HA still shows its last state.
+          - type: entities
+            entities:
+              - entity: sensor.front_door_info
+                name: Front door contact
+              - type: attribute
+                entity: sensor.front_door_info
+                attribute: lastCommTime
+                name: Front door last comm
+              - entity: sensor.garage_door_info
+                name: Garage door
+              - type: attribute
+                entity: sensor.garage_door_info
+                attribute: lastCommTime
+                name: Garage door last comm
+              - entity: sensor.living_room_balcony_info
+                name: Living room balcony
+              - type: attribute
+                entity: sensor.living_room_balcony_info
+                attribute: lastCommTime
+                name: Balcony last comm
+              - entity: sensor.aaron_balcony_door_info
+                name: Aaron balcony door
+              - type: attribute
+                entity: sensor.aaron_balcony_door_info
+                attribute: lastCommTime
+                name: Aaron balcony last comm
+              - entity: sensor.dale_balcony_door_info
+                name: Dale balcony door
+              - type: attribute
+                entity: sensor.dale_balcony_door_info
+                attribute: lastCommTime
+                name: Dale balcony last comm
+              - entity: sensor.roof_door_info
+                name: Roof door
+              - type: attribute
+                entity: sensor.roof_door_info
+                attribute: lastCommTime
+                name: Roof door last comm
+              - entity: sensor.mailbox_info
+                name: Mailbox
+              - type: attribute
+                entity: sensor.mailbox_info
+                attribute: lastCommTime
+                name: Mailbox last comm
+              - entity: sensor.ring_security_system_keypad_info
+                name: Keypad
+              - entity: sensor.beverly_hills_range_extender_info
+                name: Range extender
+              - entity: sensor.beverly_hills_base_station_info
+                name: Base station
+      - type: grid
+        cards:
+          - type: heading
+            heading: Tamper
+            heading_style: title
+            icon: mdi:alert-decagram
+          - type: entities
+            entities:
+              - entity: binary_sensor.front_door_tamper
+                name: Front door contact
+              - entity: binary_sensor.garage_door_tamper
+                name: Garage door
+              - entity: binary_sensor.living_room_balcony_tamper
+                name: Living room balcony
+              - entity: binary_sensor.aaron_balcony_door_tamper
+                name: Aaron balcony door
+              - entity: binary_sensor.dale_balcony_door_tamper
+                name: Dale balcony door
+              - entity: binary_sensor.roof_door_tamper
+                name: Roof door
+              - entity: binary_sensor.mailbox_tamper
+                name: Mailbox
+              - entity: binary_sensor.ring_security_system_keypad_tamper
+                name: Keypad
+              - entity: binary_sensor.beverly_hills_alarm_tamper
+                name: Panel
+              - entity: binary_sensor.beverly_hills_base_station_tamper
+                name: Base station
+              - entity: binary_sensor.beverly_hills_range_extender_tamper
+                name: Range extender
+      - type: grid
+        cards:
+          - type: heading
+            heading: Keypad & sensor config
+            heading_style: title
+            icon: mdi:dialpad
+          - type: entities
+            entities:
+              - entity: number.ring_security_system_keypad_volume
+                name: Keypad volume
+              - entity: switch.ring_security_system_keypad_chirps
+                name: Keypad chirps
+              - entity: binary_sensor.ring_security_system_keypad_motion
+                name: Keypad motion
+              - entity: select.front_door_bypass_mode
+                name: Front door bypass
+              - entity: select.garage_door_bypass_mode
+                name: Garage door bypass
+              - entity: select.living_room_balcony_bypass_mode
+                name: Balcony bypass
+              - entity: select.aaron_balcony_door_bypass_mode
+                name: Aaron balcony bypass
+              - entity: select.dale_balcony_door_bypass_mode
+                name: Dale balcony bypass
+              - entity: select.roof_door_bypass_mode
+                name: Roof door bypass
+              - entity: select.mailbox_bypass_mode
+                name: Mailbox bypass
+              - entity: select.front_door_chirp_tone
+                name: Front door chirp
+              - entity: select.garage_door_chirp_tone
+                name: Garage door chirp
+              - entity: select.living_room_balcony_chirp_tone
+                name: Balcony chirp
+              - entity: select.aaron_balcony_door_chirp_tone
+                name: Aaron balcony chirp
+              - entity: select.dale_balcony_door_chirp_tone
+                name: Dale balcony chirp
+              - entity: select.roof_door_chirp_tone
+                name: Roof door chirp
+              - entity: select.mailbox_chirp_tone
+                name: Mailbox chirp
+      - type: grid
+        cards:
+          - type: heading
+            heading: History
+            heading_style: title
+            icon: mdi:history
+          - type: history-graph
+            hours_to_show: 24
+            entities:
+              - entity: binary_sensor.front_door
+                name: Front door contact
+              - entity: binary_sensor.garage_door
+                name: Garage door
+              - entity: binary_sensor.living_room_balcony
+                name: Living room balcony
+              - entity: binary_sensor.aaron_balcony_door
+                name: Aaron balcony door
+              - entity: binary_sensor.dale_balcony_door
+                name: Dale balcony door
+              - entity: binary_sensor.roof_door
+                name: Roof door
+              - entity: binary_sensor.mailbox
+                name: Mailbox
+              - entity: binary_sensor.front_door_motion
+                name: Doorbell motion
+              - entity: binary_sensor.front_door_ding
+                name: Doorbell ding

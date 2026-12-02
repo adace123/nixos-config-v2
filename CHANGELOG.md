@@ -42,6 +42,8 @@ commit kinds that are exempt, live in
 - feat(omp): manage omp via nix with glm-5.3-flash default and muse-spark-1.3 advisor
 - feat(omp): use muse-spark-1.3 for the slow tier instead of glm-5.3 (latency)
 - feat(darwin): add Numbers and HP Print and Support to the Mac App Store apps
+- feat(home-assistant): add a Ring dashboard for the alarm, doorbell and sensors
+- feat(home-assistant): show the Aaron and Dale balcony door sensors on the Ring dashboard
 - feat(home-assistant): bridge Ring doorbell via ring-mqtt with local RTSP for HA go2rtc
 - feat(omp): auto-approve the edit, write and ast_edit tools
 - feat(omp): add context7 and grep-mcp MCP servers
@@ -119,6 +121,10 @@ commit kinds that are exempt, live in
 - refactor(zed): remove the Zed editor module, flake input, overlay and project config
 - feat(omp): move the vision role to muse-spark-1.3
 - chore(claude): drop the Read(*) allow, which auto mode makes redundant
+- fix(omp): walk the fallback chain instead of retrying a rate-limited model
+- feat(omp): add best-effort OpenCode Zen free fallbacks for commandcode
+- chore(flake): bump omp to v19.4.1
+- fix(omp): use display.toolActivity, which replaced hideToolActivity
 
 ### Fixed
 
@@ -211,6 +217,8 @@ commit kinds that are exempt, live in
 - fix(security): pin the agent and bootstrap supply chain
 - fix(ci): require an approval gate on both deploy environments
 - fix(secrets): ignore .env, which direnv exports into every process here
+- fix(darwin): leave Hex hand-installed instead of declaring its cask, which refuses to adopt the existing /Applications/Hex.app and aborts activation
+- fix(google-health): pin google-health-api 0.9.0 to match Home Assistant core
 - fix(omp): replace removed OpenCode Zen free legs in the designer and vision fallback chains
 
 ## [2026.10.07.3] - 2026-10-07

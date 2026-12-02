@@ -57,6 +57,7 @@ let
     cp ${./automations/home-assistant-issue-alert.yaml} $out/automations/home-assistant-issue-alert.yaml
     cp ${./scripts/car-maintenance.yaml} $out/scripts/car-maintenance.yaml
     cp ${./dashboards/system.yaml} $out/dashboards/system.yaml
+    cp ${./dashboards/ring.yaml} $out/dashboards/ring.yaml
     install -m0755 ${./car_scripts/car_rate.py} $out/car_scripts/car_rate.py
     cp -r ${./custom_components/google_health_workouts} $out/custom_components/google_health_workouts
   '';

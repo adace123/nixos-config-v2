@@ -95,10 +95,9 @@ _: {
       "linear" # Issue tracking
       "raycast" # Spotlight replacement
       "obsidian" # Note-taking
-      {
-        name = "anomalyco/tap/hex";
-        trusted = true;
-      } # dictation
+      # Hex (dictation) stays hand-installed and self-updating: the cask
+      # refuses to adopt the existing /Applications/Hex.app, so declaring it
+      # fails every activation with `Installing hex has failed!`.
       "localsend" # file sharing
 
       # Communication
