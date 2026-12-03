@@ -221,6 +221,7 @@ commit kinds that are exempt, live in
 - fix(google-health): pin google-health-api 0.9.0 to match Home Assistant core
 - fix(omp): replace removed OpenCode Zen free legs in the designer and vision fallback chains
 - fix(caddy): refresh the 2.11.9 vendor hash so clean-checkout deploys build
+- fix(audiobookshelf): pin the fork's server and client npm dependency hashes
 
 ### Security
 
