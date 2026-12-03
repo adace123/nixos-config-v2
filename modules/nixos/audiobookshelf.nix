@@ -58,23 +58,44 @@
   # is ahead of upstream — when upstream ships its own 2.38.0, re-check its
   # migrations against this one before switching back to the official package.
   #
-  # Both npmDepsHash pins stay valid: the fork touches neither
-  # package-lock.json. Overriding `src` is enough because nixpkgs threads
-  # `finalAttrs`, so the client derivation is rebuilt from the same source.
-  services.audiobookshelf.package = pkgs.audiobookshelf.overrideAttrs (old: {
-    version = "2.38.0";
-    # Source from the audiobookshelf-fork flake input (flake.lock pins the
-    # resolved rev and narHash), so updating is `just update-input
-    # audiobookshelf-fork` after pushing commits to the branch — no rev/hash
-    # edits here. client.nix reads src.name (for sourceRoot "${src.name}/client"),
-    # which a fetched-source input lacks: name it without adding a hash to it.
-    src = pkgs.runCommand "audiobookshelf-fork-source" { } ''
-      cp -r ${inputs.audiobookshelf-fork} $out
-    '';
-    # Upstream's changelog link interpolates src.tag, which a rev-based fetch
-    # does not carry.
-    meta = (old.meta or { }) // {
-      changelog = "https://github.com/adace123/audiobookshelf/commits/fork-2.37.2-episode-covers";
-    };
-  });
+  # Both the server and client package-lock files differ from upstream's, so
+  # both npm dependency hashes are pinned to the fork in the override below.
+  services.audiobookshelf.package = pkgs.audiobookshelf.overrideAttrs (
+    old:
+    let
+      # Source from the audiobookshelf-fork flake input (flake.lock pins the
+      # resolved rev and narHash), so updating is `just update-input
+      # audiobookshelf-fork` after pushing commits to the branch — no rev/hash
+      # edits here. client.nix reads src.name (for sourceRoot "${src.name}/client"),
+      # which a fetched-source input lacks: name it without adding a hash to it.
+      forkSrc = pkgs.runCommand "audiobookshelf-fork-source" { } ''
+        cp -r ${inputs.audiobookshelf-fork} $out
+      '';
+    in
+    {
+      version = "2.38.0";
+      src = forkSrc;
+      npmDeps = pkgs.fetchNpmDeps {
+        src = forkSrc;
+        name = "audiobookshelf-${old.version}-npm-deps";
+        hash = "sha256-wF3PMYN+nymE6VktHtKcdLhSkeE4e04nGcRQJhYHG4c=";
+      };
+      # The fork's client package-lock.json differs from upstream's, so the
+      # client's npm dependency hash has to be pinned to the fork too.
+      passthru = (old.passthru or { }) // {
+        client = old.passthru.client.overrideAttrs (client: {
+          npmDeps = pkgs.fetchNpmDeps {
+            inherit (client) src sourceRoot;
+            name = "audiobookshelf-client-${client.version}-npm-deps";
+            hash = "sha256-mQSppjp21z+xqLZekI/0qJ1gtLhX3L2CyC6e/l9COL4=";
+          };
+        });
+      };
+      # Upstream's changelog link interpolates src.tag, which a rev-based fetch
+      # does not carry.
+      meta = (old.meta or { }) // {
+        changelog = "https://github.com/adace123/audiobookshelf/commits/fork-2.37.2-episode-covers";
+      };
+    }
+  );
 }
