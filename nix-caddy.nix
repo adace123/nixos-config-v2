@@ -18,8 +18,12 @@
 # Refreshed again 2026-11-07: nixpkgs moved Caddy itself to 2.11.9, so the same
 # pinned plugin sources vendor against a newer upstream module graph. Adopted the
 # builder-reported content hash (dathomir deploy build).
+#
+# Refreshed again 2026-12-03: a clean-checkout deploy (coruscant, built fresh on
+# dathomir) reported a different hash for the same 2.11.9 + cloudflare@v0.2.4
+# sources. Adopted the builder-reported content hash.
 { pkgs }:
 pkgs.caddy.withPlugins {
   plugins = [ "github.com/caddy-dns/cloudflare@v0.2.4" ];
-  hash = "sha256-QSiwKqKvSxhksWBF4/MlBOpyXba5xOQ2sRwA0R7399E=";
+  hash = "sha256-rpvV/CHi6aqTqJbMtoSDuOUIENkhOdXwbOiXtOkJEmw=";
 }
