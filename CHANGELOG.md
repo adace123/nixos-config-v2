@@ -220,6 +220,7 @@ commit kinds that are exempt, live in
 - fix(darwin): leave Hex hand-installed instead of declaring its cask, which refuses to adopt the existing /Applications/Hex.app and aborts activation
 - fix(google-health): pin google-health-api 0.9.0 to match Home Assistant core
 - fix(omp): replace removed OpenCode Zen free legs in the designer and vision fallback chains
+- fix(caddy): refresh the 2.11.9 vendor hash so clean-checkout deploys build
 
 ### Security
 
