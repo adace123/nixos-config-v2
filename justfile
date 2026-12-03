@@ -963,7 +963,8 @@ edit-secrets FILE="secrets/endor.yaml":
     export SOPS_AGE_KEY_FILE="$HOME/.config/sops/admin-keys.txt"
     nix shell nixpkgs#sops nixpkgs#age -c sops "{{ FILE }}"
 
-# Generate an age editing (admin) key for sops (idempotent — skips if key exists)
+# Generate a post-quantum age editing (admin) key for sops (idempotent — skips
+# if key exists). Uses age 1.3's ML-KEM-768 + X25519 hybrid recipients.
 [group('secrets')]
 init-sops:
     #!/usr/bin/env bash
@@ -975,7 +976,7 @@ init-sops:
         echo "Public key:"
         grep "^# public key:" "$KEYFILE"
     else
-        nix shell nixpkgs#age -c age-keygen -o "$KEYFILE"
+        nix shell nixpkgs#age -c age-keygen -pq -o "$KEYFILE"
         echo ""
         echo "Age editing key created at $KEYFILE"
         echo "Add this public key to every creation rule in .sops.yaml:"
@@ -983,7 +984,10 @@ init-sops:
     fi
 
 # Install a host's sops age private key onto a remote NixOS host over SSH.
-# Prefers the 1Password document, falls back to ~/.config/sops/age/host-keys/.
+# Prefers the post-quantum key (1Password document "<host> (PQ)", then
+# ~/.config/sops/age/pq/<host>.txt), falling back to the legacy X25519 key.
+# Appends the identity instead of replacing the file, so the host keeps its old
+# key for rollback generations until they are pruned.
 # Example: just install-sops-key coruscant root@coruscant.local
 [group('secrets')]
 install-sops-key HOST TARGET:
@@ -994,21 +998,39 @@ install-sops-key HOST TARGET:
         exit 1
     fi
     if command -v op >/dev/null 2>&1 \
+        && op document get "sops-nix age key - {{ HOST }} (PQ)" --out /tmp/sops-host-key.$$ 2>/dev/null \
+        && [ -s /tmp/sops-host-key.$$ ]; then
+        KEYFILE=/tmp/sops-host-key.$$
+        trap 'rm -f /tmp/sops-host-key.$$' EXIT
+        echo "Using PQ key from 1Password"
+    elif [ -f "$HOME/.config/sops/age/pq/{{ HOST }}.txt" ]; then
+        KEYFILE="$HOME/.config/sops/age/pq/{{ HOST }}.txt"
+        echo "Using local PQ key file ($KEYFILE)"
+    elif command -v op >/dev/null 2>&1 \
         && op document get "sops-nix age key - {{ HOST }}" --out /tmp/sops-host-key.$$ 2>/dev/null \
         && [ -s /tmp/sops-host-key.$$ ]; then
         KEYFILE=/tmp/sops-host-key.$$
         trap 'rm -f /tmp/sops-host-key.$$' EXIT
-        echo "Using key from 1Password"
+        echo "Using legacy key from 1Password"
     elif [ -f "$HOME/.config/sops/age/host-keys/{{ HOST }}.txt" ]; then
         KEYFILE="$HOME/.config/sops/age/host-keys/{{ HOST }}.txt"
-        echo "Using local key file ($KEYFILE)"
+        echo "Using legacy local key file ($KEYFILE)"
     else
-        echo "ERROR: No key found for {{ HOST }} in 1Password or ~/.config/sops/age/host-keys/"
+        echo "ERROR: No key found for {{ HOST }} in 1Password or ~/.config/sops/age/"
+        exit 1
+    fi
+    IDENTITY=$(grep -m1 '^AGE-SECRET-KEY' "$KEYFILE")
+    if [ -z "$IDENTITY" ]; then
+        echo "ERROR: $KEYFILE has no age identity"
         exit 1
     fi
     ssh "{{ TARGET }}" 'mkdir -p /var/lib/sops-nix && chmod 700 /var/lib/sops-nix'
-    cat "$KEYFILE" | ssh "{{ TARGET }}" 'cat > /var/lib/sops-nix/key.txt && chmod 600 /var/lib/sops-nix/key.txt'
-    echo "Installed {{ HOST }} key on {{ TARGET }} at /var/lib/sops-nix/key.txt"
+    if printf '%s\n' "$IDENTITY" | ssh "{{ TARGET }}" 'grep -qF -f - /var/lib/sops-nix/key.txt 2>/dev/null'; then
+        echo "Identity already installed on {{ TARGET }}"
+    else
+        { printf '\n'; printf '%s\n' "$IDENTITY"; } | ssh "{{ TARGET }}" 'cat >> /var/lib/sops-nix/key.txt && chmod 600 /var/lib/sops-nix/key.txt'
+        echo "Appended identity to /var/lib/sops-nix/key.txt on {{ TARGET }}"
+    fi
 
 # Clean up old generations older than 30 days
 [group('darwin')]

@@ -179,6 +179,9 @@ in
 
               services.tailscale = {
                 enable = true;
+                # Same 1.106.3 override as the Pi hosts: ML-KEM-768 hybrid
+                # WireGuard handshakes (peer capability 152).
+                package = import ../nix-tailscale.nix { inherit pkgs; };
                 openFirewall = true;
                 # Seeded by scripts/dathomir-convert.sh from the key cloud-init
                 # wrote, which survives the conversion in /etc/nixos. Only used if

@@ -221,6 +221,10 @@ commit kinds that are exempt, live in
 - fix(google-health): pin google-health-api 0.9.0 to match Home Assistant core
 - fix(omp): replace removed OpenCode Zen free legs in the designer and vision fallback chains
 
+### Security
+
+- security: move SOPS secrets to post-quantum age recipients and run Tailscale 1.106.3 for ML-KEM WireGuard handshakes
+
 ## [2026.10.07.3] - 2026-10-07
 
 ### Changed

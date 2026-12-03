@@ -338,6 +338,14 @@ WIFI_SSID=MyNetwork WIFI_PSK=supersecret just nixos-init
 
 ## Tailscale Setup
 
+The NixOS hosts run Tailscale **1.106.3** from `nix-tailscale.nix` (the pinned
+nixpkgs still ships 1.104.x). 1.106.3 is the first release whose WireGuard
+handshakes include the ML-KEM-768 hybrid post-quantum KEM (peer capability 152,
+negotiated automatically per peer). Both ends must be ≥1.106.3; the macOS App
+Store build is still 1.104.7 and mobile clients update independently, so a
+server-only upgrade gives PQ tunnels only between upgraded pairs. Delete the
+override once the pinned nixpkgs reaches 1.106.3.
+
 Tailscale is enabled and uses a pre-auth key stored as a SOPS secret
 (`ts-auth-key`). On first boot it will authenticate automatically if the key is
 valid. To re-authenticate manually:
