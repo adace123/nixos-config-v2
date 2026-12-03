@@ -1,4 +1,9 @@
-{ host, lib, ... }:
+{
+  host,
+  lib,
+  pkgs,
+  ...
+}:
 let
   caches = import ../../nix-caches.nix;
 in
@@ -122,6 +127,10 @@ in
   # Tailscale for secure remote access
   services.tailscale = {
     enable = true;
+    # 1.106.3 is the first release that negotiates the ML-KEM-768 hybrid
+    # post-quantum WireGuard handshake (peer capability 152). nixpkgs still
+    # pins 1.104.x; drop this override when the pinned nixpkgs catches up.
+    package = import ../../nix-tailscale.nix { inherit pkgs; };
     openFirewall = true;
     useRoutingFeatures = "server";
     # Exit node for every Pi host, plus any subnet routes the host opts
