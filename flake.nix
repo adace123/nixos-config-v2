@@ -109,7 +109,7 @@
     # Official OMP package and Home Manager module. Pin a release deliberately;
     # the upstream flake builds from source rather than using llm-agents' cache.
     omp = {
-      url = "github:can1357/oh-my-pi/v19.3.0";
+      url = "github:can1357/oh-my-pi/v19.4.3";
     };
 
     # Pi's current `main` Nix package is not evaluable: its install lock omits
