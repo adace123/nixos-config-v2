@@ -125,6 +125,7 @@ commit kinds that are exempt, live in
 - feat(omp): add best-effort OpenCode Zen free fallbacks for commandcode
 - chore(flake): bump omp to v19.4.1
 - fix(omp): use display.toolActivity, which replaced hideToolActivity
+- feat(omp): route slow, plan and commit to Muse Ember 1.1
 
 ### Fixed
 

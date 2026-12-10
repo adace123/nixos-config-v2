@@ -70,11 +70,14 @@ Model roles (`modelRoles`, thinking suffix after `:`):
 - **`smol` — `commandcode/xiaomi/mimo-v2.6-flash`**: fast/cheap utility work —
   reads, searches, titles, prewalk handoffs. Nothing reasons from its output,
   so the cheapest bulk model wins ($0.14/$0.28 per 1M, no thinking levels).
-- **`slow` — `commandcode/meta/muse-spark-1.3-contributor:high`**: thorough
-  reasoning where latency is fine (reviewer agent, hard problems). Full-size but
-  agentic-tuned, cross-family from the DeepSeek default; the contributor
-  endpoint is the cheap one ($0.10/$0.20 per 1M). Same training-data opt-in as
-  the advisor entry.
+- **`slow` — `commandcode/meta/muse-ember-1.1`**: thorough reasoning where
+  latency is fine (reviewer agent, hard problems). Muse Ember 1.1 scores 40.8
+  (AA v5.0.2) — above Ergo, Spark, Haiku and every other non-premium model — at
+  $0.07/$0.35 per 1M with a $0.002 cache read, and GOAT allows ~88.5k
+  requests/month. It is cross-family from the DeepSeek default, needs no
+  contributor opt-in, and the commandcode entry declares no thinking levels, so
+  it takes no `:effort`. Text-only: an image-bearing slow turn falls through to
+  the vision-capable DeepSeek leg.
 - **`advisor` — `commandcode/z-ai/glm-5.3-flash:high`** with
   `advisor.enabled = true` plus the quietest available tuning (no hide-advisor
   knob exists — advisor cards always render when notes deliver):
@@ -85,20 +88,22 @@ Model roles (`modelRoles`, thinking suffix after `:`):
 - **`task` — `commandcode/deepseek/deepseek-v4.1-flash:high`**: general
   subagent work; the same model as `default` so parallel workers draw on the
   largest allowance.
-- **`plan` — `commandcode/amazon/ergo-1.0`**: plan-mode architecture.
-  Cross-family from DeepSeek/Muse/GLM, 1M context, ~6.9k requests/month.
-  Artificial Analysis v5.0.2 scores it 38 — above Muse Spark 1.3 (37), Haiku 5.5
-  (37) and the Qwen 0902 it replaces (34) — while its $0.03/M cache-read rate
-  keeps a plan request ~5× cheaper than the Qwen. CommandCode's model page still
-  reports v4.3 and calls it "not yet scored". No `:effort` (the commandcode
-  entry declares no thinking levels); text-only, so the fallback chain keeps
-  Qwen 0902 for image-bearing plans.
+- **`plan` — `commandcode/meta/muse-ember-1.1`**: plan-mode architecture. 1M
+  context on the same Muse Ember 1.1 as `slow` — 40.8 (AA v5.0.2) against
+  Ergo's 38, on an ~88.5k requests/month allowance against Ergo's ~6.9k, at a
+  fifth of Ergo's price and with a 15× cheaper cache read. Cross-family
+  independence is not required of `plan` (the reviewer/security-reviewer pair
+  carries it), and the large pool absorbs bursty plan sessions. No `:effort`
+  (the commandcode entry declares no thinking levels); text-only, so the
+  fallback chain keeps Qwen 0902 for image-bearing plans.
 - **`designer` — `commandcode/claude-sonnet-5-5:medium`**: UI/UX work. The
   highest-scored model on the plan (55, AA v5.0.2) with native vision, but only
   ~$10 allowance; the fallback drops to Qwen when it runs out.
-- **`commit` — `commandcode/claude-haiku-5-5`**: single-shot, diff-heavy
-  commit messages. No `:effort` — the commandcode entry declares no thinking
-  levels. Keep inputs under 100k, where the long-context tier starts.
+- **`commit` — `commandcode/meta/muse-ember-1.1`**: single-shot, diff-heavy
+  commit messages. 40.8 (AA v5.0.2) against Haiku 5.5's 36.5, at $0.07/$0.35
+  per 1M against $0.10/$0.50, cache-reading at $0.002 against $0.01, with a real
+  1M window where the commandcode Haiku entry is 100k before the 5× long-context
+  tier starts. No `:effort` (the commandcode entry declares no thinking levels).
 - **`tiny` — `commandcode/xiaomi/mimo-v2.6-flash`**: titles, memory
   summaries, speech cleanup; cheapest output, 1M context.
 - **`vision` — `commandcode/meta/muse-spark-1.3:high`**: image inspection. The
@@ -136,9 +141,8 @@ against `omp models --json`. Model choice is conservative where the choice is
 real: the free DeepSeek entry mirrors the commandcode default's family, and
 `hy4-flash-free` and `nemotron-3.5-super-vl-free` keep a 1M window (the DeepSeek
 entry is 200k); every vision leg is one of the image-capable free entries
-(`hy4-flash-free`, `nemotron-3.5-super-vl-free`). The contributor-endpoint free
-model is excluded like its paid twin, so training-data exposure stays limited to
-the `slow` primary.
+(`hy4-flash-free`, `nemotron-3.5-super-vl-free`). Contributor endpoints, paid or
+free, are excluded: no role opts into data use, so neither does the fallback.
 
 Prerequisite: `opencode-zen` is an API-key provider, so `omp login opencode-zen`
 (opens <https://opencode.ai/auth>) is how the key is stored. That is also why
@@ -150,10 +154,14 @@ only until the current period ends), OpenRouter (pay-per-token, balance too
 small for a long request), and local Ollama (a 9B ternary build that produced no
 output within three minutes).
 
-The Muse contributor endpoint is kept strictly to the `slow` primary and purged
-from all fallback chains — default and advisor fall back to standard
-non-contributor endpoints. Designer matches `:medium` effort on Qwen 3.8 Max
-then falls back to DeepSeek; task falls back to the fast DeepSeek SKU then GLM;
+No contributor endpoint is used now: `slow` moved from
+`muse-spark-1.3-contributor` to standard-endpoint Muse Ember 1.1, so every role
+and every chain leg is a standard endpoint and training-data exposure is opt-in
+only for a role that deliberately chooses it (none currently do). `slow`,
+`plan` and `commit` share Ember's ~88.5k-request/month pool; when it walls,
+their chains diverge at the first leg instead of stacking on one model. Designer
+matches `:medium` effort on Qwen 3.8 Max then falls back to DeepSeek; task falls
+back to the fast DeepSeek SKU then GLM;
 `smol`/`tiny`/`commit` fallbacks pin `:low` effort to stay cheap. GLM-5.3-Flash
 fan-in (advisor primary, plus a fallback leg of default/plan/slow/task/vision)
 is deliberate: cheap, ~59k req/mo, the deepest pool after DeepSeek. Muse Spark
