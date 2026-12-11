@@ -11,6 +11,7 @@ commit kinds that are exempt, live in
 
 ### Added
 
+- feat(pi): add the official Command Code provider package
 - feat(infra): allow Tailscale SSH to cachyos as dale
 - feat(omniwm): bind Control+Option+Shift+R to rescue offscreen windows
 - feat(darwin): run Ollama as a per-user launchd agent, replacing LM Studio

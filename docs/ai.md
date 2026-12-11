@@ -350,6 +350,12 @@ Pi is a Rust-based conversational coding agent.
   OAuth attribution, cache policy and exact-match prompt sanitization to
   Anthropic routes by default — worth knowing here, since Anthropic subscription
   traffic goes through those same routes.
+- **`@commandcode/pi-commandcode-provider`** — the official Command Code
+  provider. It adds every model on the Command Code plan as
+  `command-code/<model>`, read live from the Provider API at startup, so new
+  models need no update. Store the key once with `/login command-code` (it lands
+  in `~/.pi/agent/auth.json`) or export `CMD_API_KEY`. Claude Haiku rejects
+  requests with thinking on, so pick `command-code/claude-haiku-5-5:off`.
 - **`~/.pi/agent/npm/.npmrc`** — pins `prefer-offline=false` for pi's own
   extension installs (`npm install --prefix ~/.pi/agent/npm`, where npm reads it
   as the project config), so `pi update --extensions` revalidates registry

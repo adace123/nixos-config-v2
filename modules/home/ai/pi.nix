@@ -51,6 +51,12 @@ in
         # Note the package also applies Claude Code OAuth attribution and
         # exact-match prompt sanitization to Anthropic routes by default.
         "npm:pi-background-tasks@2.6.10"
+        # Official Command Code provider: registers `command-code/<model>` for
+        # every model on the plan, read live from the Provider API at startup.
+        # The key lives in ~/.pi/agent/auth.json (`/login command-code`) or
+        # CMD_API_KEY. Claude Haiku rejects requests with thinking on; use
+        # `command-code/claude-haiku-5-5:off`.
+        "npm:@commandcode/pi-commandcode-provider@0.3.0"
       ];
     };
   };
