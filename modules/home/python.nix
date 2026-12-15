@@ -34,6 +34,13 @@
       # UV configuration
       python-preference = "only-managed"
       link-mode = "copy"
+
+      # Supply chain: refuse any distribution released in the last week, so a
+      # compromised upload is caught and pulled before it is ever resolved
+      # here. The same hold-back as npm and pnpm (see nodejs.nix). Relative
+      # durations are uv 0.10+. To override for a single resolve, pass
+      # `--exclude-newer` on the command line rather than editing this.
+      exclude-newer = "7 days"
     '';
 
     # Ruff configuration (Black-compatible)

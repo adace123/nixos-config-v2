@@ -61,6 +61,13 @@
         peer = true
         frozen = false
 
+        # Supply chain: bun counts seconds, so 604800 = 7 days. The same
+        # hold-back as npm's `min-release-age` and pnpm's `minimumReleaseAge`
+        # — see `.npmrc` above for why. Bun only runs lifecycle scripts for
+        # packages listed in `trustedDependencies`, so the script gate is its
+        # default rather than something to switch on.
+        minimumReleaseAge = 604800
+
         # Performance
         cache = "~/.bun/install/cache"
 
@@ -93,6 +100,29 @@
         save-exact=true
         engine-strict=true
 
+        # Supply chain. Most malicious releases are yanked within days, so
+        # refuse anything published in the last week and stay a week behind
+        # rather than installing whatever a compromised maintainer account
+        # pushed an hour ago. `min-release-age` is npm 11.6+.
+        min-release-age=7
+
+        # No lifecycle script runs for a package this file has not approved.
+        # A postinstall is arbitrary code with the installing user's rights — the
+        # most common way a supply-chain compromise actually executes — and
+        # native packages that need one are the exception, not the rule.
+        #
+        # Approving is declarative on purpose. `~/.npmrc` is a read-only
+        # home-manager symlink, so `npm install-scripts approve` cannot write
+        # here; add the package below instead, where the change is reviewable
+        # and lands on every machine:
+        #
+        #   allow-scripts[]=esbuild
+        #
+        # `strict-allow-scripts` turns the gate into an error the install can no
+        # longer ignore (ESTRICTALLOWSCRIPTS). Without it npm only warns and
+        # installs anyway, which is what it did for years.
+        strict-allow-scripts=true
+
         # Display
         unicode=true
       '';
@@ -104,6 +134,12 @@
 
         # Performance
         prefer-offline=true
+
+        # Supply chain: pnpm counts minutes, so 10080 = 7 days. The same
+        # hold-back as npm's `min-release-age` (see `.npmrc` above for why).
+        # pnpm 10.16+. A build-script approval is `onlyBuiltDependencies` in
+        # the project's package.json, or `only-built-dependencies[]=<pkg>` here.
+        minimumReleaseAge=10080
 
         # Lockfile
         lockfile=true
