@@ -40,10 +40,26 @@ DARWIN_ROLLBACK := "if command -v nh >/dev/null 2>&1; then nh darwin rollback; e
 CLEAN_30D := "if command -v nh >/dev/null 2>&1; then nh clean all --keep-since 30d; else sudo nix-collect-garbage --delete-older-than 30d; fi"
 CLEAN_ALL := "if command -v nh >/dev/null 2>&1; then nh clean all --optimise; else sudo nix-collect-garbage -d && nix-store --optimize; fi"
 
+# Resolve the pre-commit-compatible hook runner instead of trusting the caller's
+# PATH. A non-interactive shell — an agent, cron, CI — never sources ~/.zshrc, so
+# Homebrew's bin dir is absent, and a bare `pre-commit` dies with "command not
+# found" while the `nix flake check` and Darwin build in the same recipe succeed.
+# That reads as a hook failure when nothing was linted at all.
+#
+# `prek` goes first: it is the runner the installed git hooks already use, and it
+# lives in the home-manager profile, which is on PATH for every user process.
+# Homebrew's `pre-commit` is the fallback, then its absolute path for a shell
+# with no profile at all. Both accept `run --all-files` and read the same
+# generated .pre-commit-config.yaml.
+RESOLVE_PRECOMMIT := 'if command -v prek >/dev/null 2>&1; then PRECOMMIT_BIN=prek; elif command -v pre-commit >/dev/null 2>&1; then PRECOMMIT_BIN=pre-commit; elif [ -x /opt/homebrew/bin/pre-commit ]; then PRECOMMIT_BIN=/opt/homebrew/bin/pre-commit; else echo "no pre-commit runner found: install prek (home-manager) or pre-commit (brew)" >&2; exit 1; fi'
+
 # Run pre-commit hooks on all files
 [group('workflow')]
 pre-commit:
-    pre-commit run --all-files
+    #!/usr/bin/env bash
+    set -euo pipefail
+    {{ RESOLVE_PRECOMMIT }}
+    "$PRECOMMIT_BIN" run --all-files
 
 # Format all Nix files via the flake formatter (same nixfmt as the pre-commit hook)
 [group('workflow')]
@@ -56,7 +72,8 @@ fmt:
 check:
     #!/usr/bin/env bash
     set -euo pipefail
-    pre-commit run --all-files
+    {{ RESOLVE_PRECOMMIT }}
+    "$PRECOMMIT_BIN" run --all-files
     nix flake check
     {{ DARWIN_CHECK }}
 
