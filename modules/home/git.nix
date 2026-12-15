@@ -1,4 +1,81 @@
 { pkgs, ... }:
+let
+  # Git hook names that run on the client. Each one gets a dispatcher below, so
+  # setting `core.hooksPath` globally does not silently disable a hook a repo
+  # installed for itself — which is the trap with a bare global hooks path, and
+  # would have turned off `pre-commit`'s hooks in every repo that uses it.
+  clientHooks = [
+    "applypatch-msg"
+    "commit-msg"
+    "post-applypatch"
+    "post-checkout"
+    "post-commit"
+    "post-index-change"
+    "post-merge"
+    "post-rewrite"
+    "pre-applypatch"
+    "pre-auto-gc"
+    "pre-commit"
+    "pre-merge-commit"
+    "pre-push"
+    "pre-rebase"
+    "prepare-commit-msg"
+  ];
+
+  # One dispatcher per hook name. It scans with gitleaks (pre-commit only, since
+  # that is the hook that sees staged content) and then hands off to whatever
+  # hook the repository installed for itself.
+  #
+  # `git rev-parse --git-path hooks/<name>` is NOT usable here: with
+  # `core.hooksPath` set, it resolves through that setting and returns this very
+  # directory, so the chain would recurse instead of reaching the repo's hook.
+  # `--git-common-dir` ignores `core.hooksPath`, and is absolute in a linked
+  # worktree while an ordinary checkout gets a plain relative `.git`.
+  dispatcher =
+    hook:
+    pkgs.writeTextFile {
+      name = "git-hook-${hook}";
+      executable = true;
+      text = ''
+        #!${pkgs.runtimeShell}
+        set -eu
+
+        hook=$(basename "$0")
+
+        if [ "$hook" = pre-commit ]; then
+          # Staged content only, and redacted: the point is to stop the commit, not
+          # to print the secret into the terminal or a CI log. A non-zero exit
+          # aborts the commit; `git commit --no-verify` is the deliberate override.
+          #
+          # `--log-level warn` rather than the default: gitleaks logs a progress
+          # line per commit at info level, which is three lines of noise on every
+          # commit in every repository. `--verbose` still prints a real finding in
+          # full, so a hit names the file, rule and line.
+          ${pkgs.gitleaks}/bin/gitleaks git --pre-commit --staged --redact --no-banner --log-level warn --verbose
+        fi
+
+        common=$(git rev-parse --git-common-dir)
+        case "$common" in
+          /*) ;;
+          *) common=$(git rev-parse --show-toplevel)/$common ;;
+        esac
+
+        target=$common/hooks/$hook
+        if [ -x "$target" ] && [ "$target" != "$0" ]; then
+          exec "$target" "$@"
+        fi
+
+        exit 0
+      '';
+    };
+
+  hooksDir = pkgs.linkFarm "git-hooks" (
+    map (hook: {
+      name = hook;
+      path = dispatcher hook;
+    }) clientHooks
+  );
+in
 {
   # Git configuration
   programs.git = {
@@ -28,6 +105,12 @@
 
       core = {
         excludesfile = "~/.config/git/ignore";
+        # A gitleaks scan in front of every commit, in every repository — not
+        # only the ones that opted into pre-commit. The dispatcher chains to the
+        # repo's own hook, so pre-commit, prek and the Entire-managed hooks keep
+        # working; see the `clientHooks` note above for why that chaining is
+        # there at all.
+        hooksPath = "${hooksDir}";
       };
 
       commit = {
