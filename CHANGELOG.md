@@ -144,6 +144,7 @@ commit kinds that are exempt, live in
 - chore(gitignore): ignore local agent, ruff cache and nginx log artifacts
 - chore(flake): make nixvim, omp, hermes-agent and the darwin-x64 pins follow our nixpkgs
 - refactor(nixos): share the restic to R2 job scaffolding in restic-backup.nix
+- refactor(nixvim): express the keymaps as a table instead of 70 attribute sets
 
 ### Fixed
 
