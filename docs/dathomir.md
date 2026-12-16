@@ -12,7 +12,7 @@ through Tailscale.
 | Piece | Where |
 |-------|-------|
 | Host identity (hostname, ssh keys) | `hosts/dathomir/default.nix` |
-| NixOS system | `flake-parts/nixos.nix` (inline module) |
+| NixOS system | `hosts/dathomir/configuration.nix` (imported by `flake-parts/nixos.nix`) |
 | Conversion (platform image → NixOS) | `scripts/dathomir-convert.sh` + `infra/dathomir-infect-import.nix` |
 | OpenTofu infrastructure (`infra/` dir) | `infra/main.tf`, `providers.tf`, etc. |
 | OCI / R2 secrets | `secrets/oci.yaml` |
@@ -365,8 +365,8 @@ home connection, while dathomir keeps working from anywhere. From endor the path
 is direct (OCI's NAT gateway gives the box a public SNAT address that Tailscale
 traverses; no `assign_public_ip`) at roughly 32 ms, in `us-sanjose-1`.
 
-The configuration is three options in the host's inline module
-(`flake-parts/nixos.nix`):
+The configuration is three options in the host's module
+(`hosts/dathomir/configuration.nix`):
 
 ```nix
 useRoutingFeatures = "server";                # IPv4/IPv6 forwarding for NAT

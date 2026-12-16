@@ -145,6 +145,7 @@ commit kinds that are exempt, live in
 - chore(flake): make nixvim, omp, hermes-agent and the darwin-x64 pins follow our nixpkgs
 - refactor(nixos): share the restic to R2 job scaffolding in restic-backup.nix
 - refactor(nixvim): express the keymaps as a table instead of 70 attribute sets
+- refactor(nixos): move dathomir's inline host configuration into hosts/dathomir
 
 ### Fixed
 
