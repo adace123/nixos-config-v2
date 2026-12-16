@@ -71,6 +71,11 @@ resource "tailscale_acl" "policy" {
 		{"src": ["autogroup:member"], "dst": ["coruscant", "dathomir"], "ip": ["tcp:443"]},
 		// Endor-only :22 network path (Tailscale SSH + plain-OpenSSH deploys).
 		{"src": ["endor"], "dst": ["coruscant", "dathomir"], "ip": ["tcp:22"]},
+		// T3 Code's server on dathomir. It is a direct HTTP client rather than a
+		// Caddy vhost, so it needs its own port; pairing codes still gate every
+		// device. Endor-only: the desktop app that links it as a remote
+		// environment runs nowhere else.
+		{"src": ["endor"], "dst": ["dathomir"], "ip": ["tcp:3773"]},
 		// Herdr's mobile app drives herdr-core over SSH, so a personal device
 		// needs a real :22 path to dathomir. Scoped to dathomir on purpose:
 		// coruscant keeps its endor+CI-only path, and the `check` ssh rule below
@@ -165,7 +170,7 @@ resource "tailscale_acl" "policy" {
 		// LAN tests are policy-only, not reachability probes: the address only
 		// has to fall inside the granted /22. 192.168.6.73 is above the old
 		// /24 boundary on purpose — it pins the widened route.
-		{"src": "endor", "proto": "tcp", "accept": ["coruscant:443", "dathomir:443", "coruscant:22", "dathomir:22", "192.168.4.35:80", "192.168.6.73:80"]},
+		{"src": "endor", "proto": "tcp", "accept": ["coruscant:443", "dathomir:443", "coruscant:22", "dathomir:22", "dathomir:3773", "192.168.4.35:80", "192.168.6.73:80"]},
 		{"src": "s23", "proto": "tcp", "accept": ["coruscant:443", "dathomir:443", "dathomir:22", "192.168.4.35:80", "192.168.6.73:80"]},
 		{"src": "coruscant", "proto": "tcp", "accept": ["dathomir:443"]},
 		{"src": "dathomir", "proto": "tcp", "accept": ["coruscant:443", "dathomir:443"]},

@@ -52,6 +52,16 @@
       User = "root";
       EnvironmentFile = config.sops.templates."restic-home-assistant.env".path;
       CacheDirectory = "restic-home-assistant";
+      # Stamp success only after every ExecStart step (the HA snapshot, the
+      # prune, and ring-mqtt's appended `restic backup` via mkAfter) exited 0.
+      # sensor.ha_backup_last_success reads this file inside /config; nothing
+      # else advances it, so a skipped or failed run leaves it stale and the
+      # backup-freshness automation pages. Writes into /var/lib/hass (mounted
+      # into the container as /config) because the sensor runs in the container.
+      ExecStartPost = pkgs.writeShellScript "home-assistant-backup-stamp" ''
+        ${pkgs.coreutils}/bin/date -u +%Y-%m-%dT%H:%M:%SZ > /var/lib/hass/.backup-status
+        ${pkgs.coreutils}/bin/chown hass:hass /var/lib/hass/.backup-status
+      '';
     };
     script = ''
       set -euo pipefail

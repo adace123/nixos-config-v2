@@ -92,7 +92,6 @@ in
           "Bash(which *)"
           "Bash(command -v *)"
           "Bash(readlink *)"
-          "Bash(herdr *)"
           "WebFetch(domain:github.com)"
           "WebFetch(domain:raw.githubusercontent.com)"
           "WebFetch(domain:pypi.org)"
@@ -105,12 +104,50 @@ in
         # secrets) and the API keys rendered at activation. Auto mode would
         # otherwise let a read through, and an injected instruction only needs
         # one read to exfiltrate everything. Run env dumps through `ask`, not allow.
+        #
+        # This list is the declarative half. `PreToolUse` below enforces the
+        # same patterns deterministically, because a deny glob cannot express
+        # "a .env in any directory" and its failure mode is silent. Keep this
+        # list, that hook and `pi-extensions/secret-guard.ts` in sync when a new
+        # secret location appears.
         deny = [
           "Read(~/.config/sops/**)"
           "Read(~/.hermes/.env)"
           "Read(~/.config/pi/web-search.json)"
+          # Dotenv files. `.envrc`, `.env.example` and `.env.tpl` are not matched
+          # by the first pattern and stay readable: they hold references, not
+          # secrets.
+          "Read(**/.env)"
+          "Read(**/.env.*)"
+          # SSH material (the keys themselves live in the 1Password agent, but
+          # its local config names the vault items) and the agent vault.
+          "Read(~/.ssh/**)"
+          "Read(~/.config/1Password/**)"
+          "Read(~/Library/Group Containers/2BUA8C4S2C.com.1password/**)"
+          "Read(~/Library/Keychains/**)"
+          # Agent credentials and transcript stores. The `.bak-*` copies older pi
+          # versions left behind carry the same provider keys as the live file.
+          "Read(~/.pi/agent/auth.json)"
+          "Read(~/.pi/agent/auth.json.*)"
+          "Read(~/.pi/agent/mcp-auth.json)"
+          "Read(~/.pi/agent/sessions/**)"
+          "Read(~/.claude.json)"
+          "Read(~/.claude/.credentials.json)"
           "Bash(cat */.config/sops/*)"
           "Bash(cat */.hermes/.env)"
+          # Commands that print secret material to stdout. `op run` and
+          # `op signin` are deliberately absent: they are how a secret reaches
+          # the process that needs it without entering the transcript.
+          "Bash(op read *)"
+          "Bash(op inject *)"
+          "Bash(op item get *)"
+          "Bash(op item export *)"
+          "Bash(op document get *)"
+          "Bash(sops -d *)"
+          "Bash(sops --decrypt *)"
+          "Bash(security find-generic-password *)"
+          "Bash(security find-internet-password *)"
+          "Bash(security dump-keychain *)"
         ];
         # Destructive forms the broad `git branch *` allow would otherwise cover.
         ask = [
@@ -122,6 +159,23 @@ in
         ];
       };
       hooks = {
+        # Blocks secret paths, secret-revealing commands, `curl | sh` and
+        # unpinned `npx`/`uvx`/`pnpm dlx`. Exit 2 is the hook contract for
+        # "deny", and its stderr reaches the model as the reason. One script,
+        # because the same rules apply whether the call is a Read, a Write or a
+        # Bash line — see the file header for why this is a speed bump and not a
+        # boundary.
+        PreToolUse = [
+          {
+            matcher = "Bash|Read|Write|Edit|MultiEdit|NotebookEdit|Grep|Glob";
+            hooks = [
+              {
+                type = "command";
+                command = "${./secret-guard.sh}";
+              }
+            ];
+          }
+        ];
         PostToolUse = [
           {
             matcher = "Edit|Write";
@@ -230,14 +284,8 @@ in
         worktrees whose branch has merged, so an unmerged one left behind is fine.
     '';
 
-    skills = {
-      # The board's judgement layer for agents the board did not dispatch.
-      # Same file Pi gets (see pi.nix); a claude kind is dispatchable from the
-      # board too, so both harnesses carry it.
-      herdr-kanban = ./skills/herdr-kanban;
-    }
     # tdd stays Pi-only; Claude never used it.
-    // builtins.removeAttrs commonSkills.claudeSkills [ "tdd" ];
+    skills = builtins.removeAttrs commonSkills.claudeSkills [ "tdd" ];
 
   };
 

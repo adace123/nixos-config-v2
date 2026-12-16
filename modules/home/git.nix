@@ -107,9 +107,9 @@ in
         excludesfile = "~/.config/git/ignore";
         # A gitleaks scan in front of every commit, in every repository — not
         # only the ones that opted into pre-commit. The dispatcher chains to the
-        # repo's own hook, so pre-commit, prek and the Entire-managed hooks keep
-        # working; see the `clientHooks` note above for why that chaining is
-        # there at all.
+        # repo's own hook, so pre-commit, prek and any other hooks installed in
+        # the repo keep working; see the `clientHooks` note above for why that
+        # chaining is there at all.
         hooksPath = "${hooksDir}";
       };
 

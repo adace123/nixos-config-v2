@@ -159,6 +159,11 @@ variable "audiobookshelf_domain" {
   type        = string
 }
 
+variable "t3_domain" {
+  description = "Public name for the T3 Code server on dathomir (set via TF_VAR_t3_domain). Tailnet-only like the hub: the record points at dathomir's Tailscale address."
+  type        = string
+}
+
 variable "home_assistant_tailnet_ip" {
   description = "Coruscant's Tailscale address. The record points here deliberately: the name resolves publicly but is routable only from inside the tailnet. Update it if that node ever re-registers."
   type        = string

@@ -120,8 +120,14 @@ aborts the switch instead of removing it — so an undeclared one keeps failing
 every activation until it is declared or removed by hand.
 
 The reverse also fails: an app copied to `/Applications` by hand (never
-brew-installed) cannot be adopted — declaring its cask makes `brew bundle`
-abort with an install error instead, so leave that cask out.
+brew-installed) cannot be adopted *by `brew bundle`* — declaring its cask makes
+`brew bundle` abort with an install error instead, so leave that cask out.
+`brew bundle` has no `--adopt`, but `brew install --cask --adopt <cask>` does:
+run it once by hand and the cask is registered without the installed app being
+touched. A cask with `auto_updates` skips the version comparison in that path
+entirely, so even a running app is safe to adopt. `t3-code` is the one cask here
+that took that route — it is declared in `casks`, and
+`modules/home/ai/t3code.nix` manages its settings.
 
 A formula or cask from a non-official tap also has to be trusted: Homebrew
 6.0.0 and later refuses to load it from an untrusted tap. Declare the tap in
@@ -219,7 +225,7 @@ takes effect at the next login, not in the current session.
   client is still active.
 - **Starship** (`starship.nix`) — minimal cross-shell prompt (directory, git
   branch/status, nix shell).
-- **OmniWM** (`omniwm.nix`) — tiling window manager, replacing AeroSpace; see
+- **OmniWM** (`omniwm/`) — tiling window manager, replacing AeroSpace; see
   [Window Management](#window-management).
 - **Ghostty** (`ghostty.nix`) — GPU terminal with a Tokyo Night color scheme
   and FiraCode Nerd Font.
@@ -229,13 +235,80 @@ takes effect at the next login, not in the current session.
   The generated `~/.npmrc` deliberately omits `prefer-offline` so npm
   revalidates registry metadata instead of serving stale packuments (the
   `ETARGET` failure this caused is described in [docs/ai.md](ai.md)).
+  Every package manager holds new releases back a week — see
+  [Release-age hold-backs](#release-age-hold-backs).
 - **Ollama** (`ollama.nix`) — local LLM server as a per-user launchd agent on
   `127.0.0.1:11434`; see [Ollama](#ollama).
 - **fastfetch** (`fastfetch.nix`) — `fastfetch` replaces `neofetch`, with a
   clean JSON config.
 
-See also [docs/ai.md](ai.md) for the AI agents (Claude, Pi, Hermes, Herdr)
+See also [docs/ai.md](ai.md) for the AI agents (Claude, Pi, Hermes)
 that run in this shell.
+
+### Release-age hold-backs
+
+A compromised maintainer account ships a malicious version and gets it pulled
+within days, so every package manager here refuses anything published in the
+last week. Being seven days behind is cheap insurance against being the first
+machine infected.
+
+| Manager | File | Setting | Unit |
+| --- | --- | --- | --- |
+| npm | `~/.npmrc` | `min-release-age=7` | days (npm 11.6+) |
+| npm | `~/.npmrc` | `strict-allow-scripts=true` | — |
+| pnpm | `~/.config/pnpm/rc` | `minimumReleaseAge=10080` | minutes (pnpm 10.16+) |
+| bun | `~/.bunfig.toml` | `minimumReleaseAge = 604800` | seconds |
+| uv | `~/.config/uv/uv.toml` | `exclude-newer = "7 days"` | duration |
+
+`strict-allow-scripts` is the other half: a `postinstall` is arbitrary code with
+the installing user's rights, and it is the most common way a supply-chain
+compromise actually executes. npm now **fails** the install
+(`ESTRICTALLOWSCRIPTS`) instead of warning and continuing. Approving one is
+deliberately declarative, because `~/.npmrc` is a read-only home-manager
+symlink and `npm install-scripts approve` cannot write to it — add the package
+to `nodejs.nix` instead, where the change is reviewable and lands everywhere:
+
+```text
+allow-scripts[]=esbuild
+```
+
+pnpm's equivalent is `onlyBuiltDependencies` in a project's `package.json` (or
+`only-built-dependencies[]=<pkg>` in its rc file). Bun only runs lifecycle
+scripts for packages in `trustedDependencies`, so it needs no switch. Override
+any of these for one resolve with the manager's own flag (`npm install
+--min-release-age=0`, `uv sync --exclude-newer <date>`) rather than by editing
+the module.
+
+### Global git hooks
+
+`modules/home/git.nix` sets `core.hooksPath` to a directory of dispatchers, so a
+gitleaks scan runs in front of **every** commit in **every** repository — not
+only the ones that opted into pre-commit. Roughly 55 repositories live under
+`~/Projects`, and a repo that never installed the hook is exactly the one that
+leaks something.
+
+A bare global hooks path would be a trap: git stops consulting `.git/hooks`
+entirely, which silently disables the hooks `pre-commit`/`prek` installs and any
+other hooks a repository has. So each dispatcher chains instead:
+
+1. `pre-commit` only: `gitleaks git --pre-commit --staged --redact`. A non-zero
+exit aborts the commit; `git commit --no-verify` is the deliberate override.
+2. Then `exec` the repository's own hook for that name, if it is executable.
+   Otherwise exit 0.
+
+The chain finds the repo hook through `git rev-parse --git-common-dir`, **not**
+`--git-path hooks/<name>`: with `core.hooksPath` set, `--git-path` resolves
+through that setting and returns the dispatcher directory, so the chain would
+recurse into itself. `--git-common-dir` ignores `core.hooksPath` and is absolute
+inside a linked worktree, while an ordinary checkout returns a relative `.git`.
+
+One dispatcher is generated per client-side hook name
+(`applypatch-msg`, `commit-msg`, `post-applypatch`, `post-checkout`,
+`post-commit`, `post-index-change`, `post-merge`, `post-rewrite`,
+`pre-applypatch`, `pre-auto-gc`, `pre-commit`, `pre-merge-commit`, `pre-push`,
+`pre-rebase`, `prepare-commit-msg`), so no hook a repository installed can go
+silent as a side effect of the global setting. Adding a hook name to
+`clientHooks` is the whole change if git ever adds another.
 
 ## Containers
 
@@ -403,7 +476,7 @@ curl https://dv-g3b-emudhra.we-have-a-problem.com/   # exit 60 = fixed
 
 ## Window Management
 
-OmniWM (`modules/home/omniwm.nix`) is the tiling window manager: Niri-style
+OmniWM (`modules/home/omniwm/`) is the tiling window manager: Niri-style
 scrolling columns, ten workspaces named `1`–`10` mostly assigned to the main
 display, and Option-based bindings in the shape of the AeroSpace config it
 replaced (`Option+H/J/K/L` to focus, `Option+Shift+…` to move, `Option+1`–`0`
@@ -415,8 +488,7 @@ Finder, 1Password, System Settings and Activity Monitor.
 
 The workspace bar rides in the macOS menu-bar strip. Since 0.8.0 it is drawn by
 OmniShell, and the selected style's values win over the `workspaceBar` keys
-described here — see [OmniShell, and the Herdr attention
-widget](#omnishell-and-the-herdr-attention-widget); these remain the settings
+described here — see [OmniShell](#omnishell); these remain the settings
 for any key the style leaves unset. `notchMode = "splitActiveLeft"` splits it
 around the notch with the active workspace docked on its left, and
 `system.defaults.NSGlobalDomain._HIHideMenuBar` auto-hides macOS's own bar so it
@@ -542,19 +614,43 @@ same-user trust boundary — `0600` under
 `~/Library/Application Support/com.barut.OmniWM/`, plus a random token — and
 `omniwmctl` is its only client here.
 
-### OmniShell, and the Herdr attention widget
+Everything under `modules/home/omniwm/` splits by concern: `apps.nix` is the
+data (which app belongs on which workspace), `settings.nix` is `settings.toml`,
+`widgets.nix` is the bar, `watchers.nix` is the helper programs and `agents.nix`
+is what keeps them running. Every watcher and bridge is a
+`writeShellApplication` whose body is a file beside it, so `shellcheck` and
+`shfmt` read it; they share one policy — `nounset` and `pipefail` but no
+`errexit`, because one unreadable poll must not end an agent — and one push
+helper (`publish.sh`), which re-pushes an unchanged value every 30 s so a
+relaunched bar redraws it, and retries a failed push on the next tick. They are
+registered through `launchd.watchers` (`modules/home/launchd.nix`), which owns
+the restart policy, the `HOME` and `PATH` launchd does not provide, and the log
+paths `~/Library/Logs/<job>.{log,err.log}`.
 
-**0.8.0 is pinned in the module, not in the input.** `inputs.omniwm` still
-packages 0.7.6, and its module merges the declared settings over a
-`settings-defaults.toml` generated from the version it packages, so bumping only
-the binary would pair one version's schema with another's file. `omniwm.nix`
-therefore swaps the release on the input's own packaging
-(`overrideAttrs` with the v0.8.0 zip). What that costs until the input catches
-up: the module keeps deploying the 0.7.6 schema (version 4), and 0.8.0 migrates
-it to version 5 on launch — keeping `settings.toml.pre-v5` and adding the new
-keys — so each activation rewrites the declared values and the next launch
-migrates again. Values survive; only the migration bookkeeping repeats. Drop
-the override once `inputs.omniwm` packages 0.8.0.
+Those logs are capped rather than rotated by `newsyslog`: launchd opens a job's
+`StandardOutPath` once and hands the file to the process, so a rename-and-recreate
+rotation would leave the watcher writing into the rotated file, and truncating in
+place would leave it writing at the old offset. `log-rotation` runs daily at
+04:00, truncates any log over 512 KiB, and has launchd start the job that owns it
+again — every watcher is a stateless poller, so a restart costs nothing.
+
+Both bridges (`kiri-bridge`, `tailscale-profiles`) refuse a request whose `Host`
+or `Origin` is not loopback. A loopback port is reachable from every local process
+and from any page the browser has open — a cross-origin form POST to `127.0.0.1`
+is sent, and CORS only stops the page reading the reply — while `Host` is what a
+DNS-rebinding page gets wrong. The widget sends neither header, so this costs it
+nothing.
+
+### OmniShell
+
+**The package, the settings schema and the hotkey ids all come from
+`inputs.omniwm`.** That flake packages OmniWM and generates the
+`settings-defaults.toml` its module merges the declared settings over, so the
+binary and the schema it validates against are always the same version — which is
+what makes the merge trustworthy. Nothing here pins a version: `just update-input
+omniwm` is what moves the app. Upstream's own releases can be ahead of that flake,
+and pairing one with the other's schema is the failure described further down:
+OmniWM rejects the whole settings file and runs on its packaged defaults.
 
 0.8.0 replaces the fixed workspace bar with **OmniShell**: the bar, panels,
 popouts and islands are drawn by editable Luau widgets, and the selected style
@@ -591,9 +687,10 @@ to `~/.config/omniwm/shell/widgets/now-playing/` with one source for two
 placements. `settings.island.enabled` in the module is the native master switch;
 `deploy-shell.nu` merges the island root, display scope and 620 × 240 envelope
 into `profiles.default.island`, drops the bundled `media` item from the trailing
-lane (`--remove-widgets media`), and adds `now-playing` to the front of that lane
-(`--trailing-widgets now-playing`).
-
+lane (`--remove-widgets media,herdr-agents` — the second name is the retired
+Herdr widget, so a layout that still carries it is cleaned up), and adds
+`now-playing` to the front of that lane (`--trailing-widgets now-playing`). The
+positional argument pins `t3-agents` ahead of both.
 On a **notchless display** — the external monitor — the island placement draws
 the player. With a track the compact state is a fully rounded black pill inset
 in the bar with the artwork, title and a native equaliser; nothing protrudes.
@@ -696,38 +793,33 @@ declaration owns `shellPermissions.widgets`, so an approval the GUI adds for a
 different widget has to be added to the module too or activation drops it. The
 agent logs to `~/Library/Logs/tailscale-profiles.{log,err.log}`.
 
-The `herdr-agents` widget (`modules/home/omniwm/herdr-agents/`) is a Herdr mark
-in the bar followed by the number of agents in each status that is present
-(blocked, done, working, idle, error — each with its dot, so `⚠ 2  ✓ 10  ▶ 1`),
-and no title. A click opens its list, drawn like
-Herdr's own sidebar — "Needs you", "Done" and "Working" groups in Herdr's own
-priority order, each row the agent's mark and the workspace it runs in, all the
-same width. Clicking a row brings Herdr to the front (`notifications open
-dev.herdr.app`, the only host command that opens an app — Luau cannot run
-`herdr-app do agent.focus`, which would need a native provider, and Herdr has no
-URL scheme to deep-link into a pane). A per-user launchd agent (`herdr-agents`) polls
-herdr-core's `hc ls --json` every 5 seconds and pushes one OmniShell runtime
-value over `omniwmctl shell set`:
+The `t3-agents` widget (`modules/home/omniwm/t3-agents/`) is T3 Code's mark in
+the bar followed by the number of threads in each state present — `needs`
+(blocked on a permission prompt or a question), `failed`, `working` and `done`,
+each with its dot (`⚠ 2  ▶ 3  ✓ 10`). A click opens its list, grouped Needs you
+/ Failed / Working / Done, each row the provider's mark and `project · thread`.
+Clicking a row opens **that thread**. T3 Code accepts `t3code://threads/<environment>/
+<thread>` and navigates to it, and those are the same two ids its own web links
+use (`https://app.t3.codes/threads/<environment>/<thread>`). Luau cannot run a
+program, but a widget may hand a URL to the system with `omniwm.open`, so the
+watcher puts `<environment>/<thread>` on the row and the click builds the link.
+The environment id is read once from `~/.t3/userdata/environment-id`; with that
+file missing the click falls back to `notifications open com.t3tools.t3code`,
+which just raises the app.
 
-- `herdr.counts` — one `state=N` pair per status present, for the bar;
-- `herdr.rows` — one `state<TAB>agent<TAB>space / tab` line per agent whose
-  status is `working`, `blocked` or `done` (Herdr's "finished while nobody was
-  looking", which becomes `idle` once the pane is viewed). The widget's list is
-  built from these rows and nothing else.
+"Done" means settled *after* it was last visited — finished while you were not
+looking — so the count shrinks as you read; a settled thread you have already
+seen is idle and is not shown. Subagent threads are skipped (their parent
+reports the work) and snoozed ones are hidden.
 
-Nothing is pushed when no agent needs a person. Runtime values live only as long
-as OmniWM, so the agent re-pushes them every 30 seconds and a relaunched bar
-fills in again. `hc` comes from herdr-core's own install in `~/.local/bin`; the
-agent logs to `~/Library/Logs/herdr-agents.{log,err.log}`.
-
-Its source is deployed read-only to `~/.config/omniwm/shell/widgets/herdr-agents/`;
-the agent marks under `assets/` are **copied** there at activation instead of
-linked, because OmniShell resolves an image path with `realpath` and silently
-ignores anything that lands outside the widget folder — a store symlink renders
-as nothing. The sources themselves are force-linked: home-manager only treats a
-link that resolves into a `home-manager-files` generation as its own, so
-without `force` a copy placed by hand — or left by an activation that predates
-the file being listed here — stops the whole switch with "would be clobbered".
+The `t3-agents` launchd agent polls every 5 s and re-pushes every 30 s, because
+these runtime values die with OmniWM. It reads the app's own state database,
+`${T3CODE_HOME:-~/.t3}/userdata/statev2.sqlite`, read-only — not the CLI:
+`t3 thread list` needs a `--project` and `t3 project` has no `list`, so the CLI
+cannot enumerate threads at all, while booting its bundled Node once per project
+per tick would be absurd. The query touches only `orchestration_v2_projection_*`
+and `projection_projects`; if a T3 update renames a column it fails and pushes
+nothing rather than something wrong.
 
 Placement is merged, not owned: OmniShell saves GUI layout changes into
 `~/.config/omniwm/shell/shell.toml`, so `deploy-shell.nu` adds the positional
@@ -748,7 +840,8 @@ Two consequences worth knowing:
 - **Declared settings are owned by the module.** OmniWM rewrites
   `~/.config/omniwm/settings.toml` from its own GUI, and the module regenerates a
   writable copy whenever the declared values differ. GUI edits to a key set in
-  `modules/home/omniwm.nix` do not survive a switch; edit the module instead.
+  `modules/home/omniwm/settings.nix` do not survive a switch; edit the module
+  instead.
 - **Display-dependent keys are preserved, not committed.** `preserveSettings`
   lists `routing`, `monitors` and the `monitor*Overrides` tables, which are keyed
   by display UUID. Configure them once per desk with OmniWM's own Monitors
@@ -796,7 +889,7 @@ Two consequences worth knowing:
 | `modules/home/packages.nix` | CLI tools and dev utilities |
 | `modules/home/zsh.nix` | Zsh shell config + aliases |
 | `modules/home/starship.nix` | Starship prompt |
-| `modules/home/omniwm.nix` | OmniWM tiling window manager |
+| `modules/home/omniwm/` | OmniWM tiling window manager, its bar widgets and their watchers |
 | `modules/home/ghostty.nix` | Ghostty terminal |
 | `modules/home/fastfetch.nix` | `fastfetch` config |
 | `modules/home/nodejs.nix` | Bun/Node.js + TS tooling |
@@ -804,7 +897,7 @@ Two consequences worth knowing:
 | `modules/home/ollama.nix` | Ollama LLM server (per-user launchd agent) |
 | `modules/home/launchd.nix` | Unloads agents loaded from outside `~/Library/LaunchAgents` before activation |
 | `modules/home/git.nix` | Git config, signing, aliases |
-| `modules/home/secrets.nix` | SOPS location for home secrets |
+| `modules/home/secrets.nix` | SOPS location for home secrets, and a race-free reload of their launchd agent |
 | `modules/home/nix.nix` | `~/.config/nix/nix.conf` (Determinate Nix) |
 | `modules/home/1password-agent.nix` | 1Password SSH agent key mappings |
 | `modules/home/nixvim/` | Neovim (nvf) with LSP/Treesitter |
@@ -824,16 +917,30 @@ sudo launchctl kickstart -k system/org.nixos.nix-daemon
 
 ### Launch agent fails with `I/O error (code 5)`
 
+`Bootstrap failed: 5: Input/output error` has two causes, and both are fixed in
+the repo; a re-run of `just switch` recovers.
+
 home-manager only unloads an agent whose plist it already installed in
 `~/Library/LaunchAgents`. If the same label is loaded from somewhere else — a
 manual `launchctl bootstrap` of a store plist while developing one, or a job left
 over from an older experiment — activation's own bootstrap fails with
 `Bootstrap failed: 5: Input/output error` and the switch aborts.
-`modules/home/launchd.nix` unloads such jobs before `setupLaunchAgents` runs, so
-the next switch recovers by itself. By hand:
+`modules/home/launchd.nix` unloads such jobs before `setupLaunchAgents` runs.
+By hand:
 
 ```bash
 launchctl bootout gui/$(id -u)/org.nix-community.home.<agent>
+```
+
+`sops-nix` reloads its agent at the end of activation by booting it out and
+bootstrapping it again. On macOS 26+ the bootout of a *running* job only starts
+its teardown, so that bootstrap races it with the same error — the agent is
+running whenever `setupLaunchAgents` has just (re)started it, e.g. when an
+update rewrites every plist. `modules/home/secrets.nix` overrides the step to
+`launchctl kickstart -k` the loaded agent instead. By hand:
+
+```bash
+launchctl kickstart -k gui/$(id -u)/org.nix-community.home.sops-nix
 ```
 
 ### Home-manager file conflicts

@@ -1,6 +1,6 @@
 - id: "front_door_purge_clips"
   alias: "Front Door Purge Clips Older Than 7 Days"
-  description: "Delete /media/doorbell clips older than 7 days. Runs nightly; keeps the USB root bounded since clips are explicitly not backed up."
+  description: "Delete /media/doorbell clips older than 7 days, plus interrupted .mp4.tmp files older than a day. Runs nightly; keeps the USB root bounded since clips are explicitly not backed up."
   mode: "single"
   trigger:
     - platform: time

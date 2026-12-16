@@ -8,15 +8,9 @@ modules/home/ai/
 ├── default.nix     # imports all agents below
 ├── omp.nix         # OMP: package + ~/.omp/agent/config.yml (roles, advisor)
 ├── pi.nix          # Pi (pi-coding-agent) + its MCP + skills
-├── herdr/          # Herdr terminal multiplexer
-│   ├── herdr.nix   #   config.toml + plugin/extension/skill deployment
-│   ├── kanban-config.toml # our herdr-kanban settings (workspace codes, models)
-│   ├── pi-extensions/ #  pi-side hooks (the pane state bridge)
-│   └── plugins/    #   in-repo herdr plugins; herdr-kanban is the flake input
-│       ├── picker/ #   herdr-picker (generic fuzzy picker)
-│       └── automations/ # herdr-automations (cron-scheduled agent runs)
 ├── shared.nix      # Shared rules / code-reviewer / commands across agents
-├── skills/         # Nix-declared skills (commit-all, herdr-kanban, post-deploy-test)
+├── t3code.nix      # T3 Code: settings for the Homebrew-cask desktop app
+├── skills/         # Nix-declared skills (commit-all, post-deploy-test)
 └── skills.nix      # Skills synced from the mattpocock/skills flake input
 ```
 
@@ -220,7 +214,7 @@ out of discovery, which it does while the built-in browser is callable.
 `agent-browser` is the prebuilt package from `llm-agents`
 (`packages.<system>.agent-browser`, 0.41.1 at the current lock) added in
 `modules/home/ai/default.nix`, so it substitutes from `cache.numtide.com` like
-Claude Code and Herdr and its version moves with
+Claude Code and `ccusage` and its version moves with
 `just update-input llm-agents` — no version string in this repo. Do not also
 `npm install -g` it: `~/.npm-global/bin` is prepended to PATH in base.nix and
 would shadow the profile copy. ego lite is installed by its own DMG installer
@@ -270,20 +264,6 @@ Add a skill by appending its `skills/<path>` to `commonSkills` in `skills.nix`.
   Caddy, Beszel). It lived under `.opencode/skills/` for the OpenCode CLI and
   moved here when that CLI was dropped; the scripts resolve their own directory,
   so they still run from anywhere. Pi gets it via `home.file` in `pi.nix`.
-- Local skill for both: `herdr-kanban`
-  (`modules/home/ai/skills/herdr-kanban/`) is the board's judgement layer for
-  agents the board did not dispatch. Pi gets it via `home.file` in `pi.nix`,
-  Claude Code via `programs.claude-code.skills` in `claude.nix` — see the
-  [board manual](https://github.com/adace123/herdr-kanban/blob/main/docs/kanban.md).
-- Upstream skill for both: `herdr` is never stored in this repo. It is derived
-  from the pinned `herdr` binary (`herdr --skill`, the release-matched copy of
-  `skills/herdr/SKILL.md`) by `modules/home/ai/herdr/herdr.nix`, so the skill
-  cannot drift from the CLI that serves the pane the agent runs in. Pi gets it
-  at `~/.pi/agent/skills/herdr`, Claude Code via
-  `programs.claude-code.skills` — see
-  [herdr.dev/docs/agent-skill](https://herdr.dev/docs/agent-skill/). A copy
-  installed earlier with `npx skills add -g` lives outside Nix; delete
-  `~/.agents/skills/herdr` so nothing keeps reading that one.
 
 ## Claude Code (`claude.nix`)
 
@@ -305,7 +285,16 @@ Add a skill by appending its `skills/<path>` to `commonSkills` in `skills.nix`.
 - **Status line** — running directory + git branch + `ccusage` usage.
 - **MCP:** `context7` (HTTP), registered at user scope by an activation step
   (`claude mcp add --scope user`, skipped when `claude mcp get` already finds it).
-- **Permissions** — whitelists common read/git commands, asks on writes/pushes.
+- **Permissions** — whitelists common read/git commands, asks on writes/pushes,
+  and `permissions.deny` blocks the sops identities, the rendered API keys, every
+  `*/.env*` file, SSH material, the 1Password data directories, and the agent
+  credential and transcript stores. `op read`/`op inject`, `sops -d` and
+  `security find-*-password` are denied too; `op run` is not, because it is how a
+  secret reaches the process that needs it without entering the transcript. See
+  [Secret guardrails for agents](#secret-guardrails-for-agents).
+- **PreToolUse hook** (`secret-guard.sh`) — the deterministic half of that policy:
+  it sees the actual tool input and exits 2 to block. A deny glob cannot express
+  "a `.env` in any directory" and fails silently when it does not match.
 - **PostToolUse hook** — auto-formats edited files by extension (`nix fmt`,
   `ruff format`, `dprint`/`prettier`, `markdownlint`, `yamlfmt`).
 - **Git worktree rule** — Claude-only rule (defined in `claude.nix`, not
@@ -319,7 +308,8 @@ Add a skill by appending its `skills/<path>` to `commonSkills` in `skills.nix`.
   linked worktree, and deletes its branch, when the branch is merged into
   origin's default branch or its upstream is gone, the tree is clean, and HEAD
   has not moved for 24 h (`GRACE_HOURS`). Worktrees outside those roots
-  (`~/.herdr/worktrees`, `/tmp`), locked or detached ones, and ones with
+  (`~/.t3/worktrees`, `~/.ao/data/worktrees`, `/tmp`), locked or detached ones,
+  and ones with
   changes are kept. It never fetches; `fetch.prune = true` in `git.nix` keeps
   `[gone]` current. Preview with `git-worktree-gc --dry-run`.
 - **No `Read(*)` allow** — auto mode covers reads; the `deny` list still blocks
@@ -337,7 +327,7 @@ Pi is a Rust-based conversational coding agent.
   `@earendil-works/pi-schema`, which nixpkgs' `importNpmLock` rejects. Keep the
   pin until upstream fixes that lock entry; then update the URL in `flake.nix`
   deliberately. `llm-agents` no longer provides Pi (it still provides Claude
-  Code and Herdr). The `programs.pi-coding-agent` module comes from
+  Code). The `programs.pi-coding-agent` module comes from
   home-manager.
 - Ships many Pi packages/extensions (subagents, context-mode, todo, web-access,
   powerline footer, fff, background-tasks, etc.). Every `npm:` source is
@@ -379,7 +369,7 @@ Pi is a Rust-based conversational coding agent.
   its separate `mcp-adapter.json`/`settings`-JSON format are gone; native tools
   surface as `mcp__<server>__<tool>`, and `/mcp` manages connections at runtime.
 - **`~/.pi/agent/skills/`** — global auto-discovered skill location; populated
-  with the shared skills plus the `commit-all` and `herdr-kanban` skills.
+  with the shared skills plus the `commit-all` skill.
 - **`~/.pi/agent/extensions/opencode-session.ts`** — `pi-extensions/opencode-session.ts`
   via `home.file`; see [OpenCode session headers](#opencode-session-headers-pi-extensions).
 - **`~/.config/pi/web-search.json`** — TinyFish search config rendered at
@@ -424,6 +414,81 @@ Verified in print mode — without the extension the advisor returns
 `400 MissingSessionID`; with it, a real GLM-5.3-Flash answer (checked both loaded
 with `-e` and auto-discovered from an `extensions/` directory).
 
+### Secret guard (`pi-extensions/`)
+
+`modules/home/ai/pi-extensions/secret-guard.ts` gives Pi the path deny-list it
+does not have. Pi exposes only `--tools` / `--exclude-tools`, which cannot say
+"not this path", and its own
+[`docs/security.md`](https://pi.dev/docs/latest/security) says plainly that Pi
+"does not ask for approval before every tool call" and that only an OS-level
+sandbox is a real boundary. The `tool_call` extension hook can block one, so
+this file carries the same patterns as Claude's `permissions.deny` and
+`secret-guard.sh`. Blocking is unconditional: no "allow once" prompt, because a
+secret is either readable by an agent or it is not, and a dialog only trains the
+habit of approving.
+
+## Secret guardrails for agents
+
+The agents on this machine can read, write and run anything this user can. That
+is the exposure that matters: a `.env` read by an agent is a credential leaving
+the machine through whatever provider the session is talking to, and no
+review-the-transcript habit catches it in time.
+
+**One policy, three enforcement points.** Keep them in sync when a new secret
+location appears:
+
+| Where | File | How it blocks |
+| --- | --- | --- |
+| Claude Code, declarative | `claude.nix` `permissions.deny` | Pattern list Claude applies before the tool runs |
+| Claude Code, deterministic | `modules/home/ai/secret-guard.sh` | `PreToolUse` hook, exit 2 |
+| Pi | `pi-extensions/secret-guard.ts` | `tool_call` extension hook, `{ block: true }` |
+
+**Blocked:** `*.env` / `*.env.*` at any depth, `~/.config/sops/**` (including
+`admin-keys.txt`, which decrypts every host and the CI secrets), `~/.ssh/**`,
+`~/.config/1Password/**` and the 1Password Group Container,
+`~/Library/Keychains/**`, `~/.pi/agent/{auth,mcp-auth}.json` and their `.bak-*`
+copies, `~/.pi/agent/sessions/**`, `~/.claude.json`,
+`~/.claude/.credentials.json`, `~/.config/pi/web-search.json`.
+
+**Also blocked in a command or script:** `op read` / `op inject` / `op item get`
+/ `op document get`, `sops -d`, `security find-generic-password` and friends,
+`curl … \| sh`, and unpinned `npx` / `bunx` / `uvx` / `pnpm dlx`.
+
+**Deliberately allowed:** `.envrc`, `.env.example`, `.env.sample` and `.env.tpl`
+(references, not secrets), `op run` and `op signin` (the sanctioned way to inject),
+and a bare `.env` *mention* that is not a read — `echo .env >> .gitignore` and
+`grep .env .gitignore` stay usable, which is why the path rules and the
+command-text rules are separate lists.
+
+**This is a speed bump, not a boundary.** An agent that wants the bytes can
+obfuscate a path (`cat .e''nv`) and get them. The controls that actually hold are
+keeping secrets out of the agent's reach: SOPS-encrypted secrets rendered at
+activation, SSH keys behind the 1Password agent, no plaintext in the tree. Treat
+the guards as the thing that stops the accident, not the thing that stops an
+attacker.
+
+### Where the secrets still are
+
+Known gaps as of the guard landing — a `.env`-shaped hole the guards now cover
+for agents but do not remove from disk:
+
+- `.env` files in most project checkouts under `~/Projects`, holding database
+  passwords and service tokens. The template shape that replaces them is a
+  `.env.tpl` of `op://` references injected at runtime with `op run`.
+- `~/Projects/personal/nixos-config-v2/.env` no longer holds a 1Password
+  service-account token; it was removed because nothing reads it and because it
+  overrode the interactive session the SOPS-key recipes need. What is left is 14
+  keys with **no consumer in the repository** — `WIFI_SSID`/`WIFI_PSK` are
+  documented dead in [docs/nixos.md](nixos.md), and the Home Assistant, Kasa,
+  VoIP and Grandstream values are read by nothing but an operator typing a
+  `curl` by hand. Prune them once that is confirmed; the repo needs no `.env` at
+  all, since `.envrc` uses `dotenv_if_exists`. See
+  [docs/secrets.md → Repository env files](secrets.md#repository-env-files).
+- The SOPS age identities live in plaintext under `~/.config/sops/`. The
+  encrypted-key-in-1Password shape is not wired up yet because sops-nix's launchd
+  agent needs the key at activation; the `.sops.yaml` comment describes the
+  backup half of that story.
+
 ## Hermes (`hermes.nix`)
 
 - **Package** — the `hermes-agent` flake input is pinned in `flake.nix` to
@@ -443,259 +508,75 @@ with `-e` and auto-discovered from an `extensions/` directory).
 - Secrets (`opencode-api-key`, `opencode-zen-api-key`) injected into
   `~/.hermes/.env` from SOPS.
 
-## Herdr (`herdr/herdr.nix`)
+## T3 Code (`t3code.nix`)
 
-[Herdr](https://github.com/nikki93/herdr) is a terminal multiplexer that hosts
-agents. `config.toml` is Nix-managed with a Catppuccin theme, pane/workspace
-keybindings, prefixed popup commands (lazygit, a Pi `commit-all` popup), and the
-kanban board on **`prefix+k`** plus quick capture on **`ctrl+shift+k`** (see
-[Herdr Kanban plugin](#herdr-kanban-plugin)).
+The desktop app that hosts these agents' threads. It is installed from the
+`t3-code` Homebrew cask (`modules/darwin/homebrew.nix`), **not** from Nix: the
+cask is a self-updating beta (`auto_updates`), so a store copy would go stale or
+be ignored by the app's own updater. `programs.t3code.package = null` is what
+keeps the module off `home.packages` — it owns settings only, at
+`~/.t3/userdata/settings.json`.
 
-### `config.toml` ownership and plugin-rewritten blocks
+`programs.t3code` comes from home-manager itself; the pin has had it since
+2026.05. Settings are **merged, not replaced**: `mutableUserSettings` keeps its
+default (`true`), so activation layers the declared keys over the live file with
+`jq '$dynamic * $static'`. A key the module does not name is left exactly as the
+app wrote it, which is what lets the app keep owning its own state.
 
-`xdg.configFile."herdr/config.toml"` makes `~/.config/herdr/config.toml` a
-**read-only symlink into the Nix store**. Herdr itself is fine with that, but a
-plugin that *rewrites* the file (herdr-radar, herdr-tsk, herdr-picker settings)
-writes a temp file and renames it into place, which **replaces the symlink with
-a real file**. Two consequences:
+Declared: `favorites` (`claudeAgent`/opus, `pi`/Command Code DeepSeek),
+`providerInstances` (opencode disabled, `pi` enabled, codex disabled,
+`claudeAgent`), `storageCleanup.worktreeOnMerge` + `worktreeOnDelete`,
+`idleCompaction`, `sidebarAutoSettleOnMerge`, `projectSettingsFolded`,
+`providerDisplayNamesMigrated`, `githubStarPromptDismissed`.
 
-- The next `just switch` finds a real file where it expects its symlink, backs
-  it up to `config.toml.bak` and restores the symlink — so everything the
-  plugin wrote (including its managed blocks) is silently dropped, and only the
-  keys in `herdr.nix` survive. Put anything you want to keep across a switch
-  into `herdr.nix`, not the live file.
-- Removing such a plugin without unwinding its config leaves **orphaned
-  managed blocks** behind. Fenced `# >>> <plugin> … block` regions written by
-  herdr-radar are the known case: they redefine `[ui.sidebar.agents]` /
-  `[ui.sidebar.spaces]` rows using only plugin-supplied `$`-tokens (e.g.
-  `$title_working`, `$space_label`). Herdr drops tokens whose metadata is never
-  reported, and drops a row when none of its tokens have a value — so once the
-  plugin stops reporting, Spaces and Agents render with **no titles at all**.
+Deliberately **not** declared, and therefore still app-owned:
 
-  Uninstall in the plugin's documented order (`herdr plugin action invoke
-  hhdebb.herdr-radar.unconfigure` *before* `herdr plugin uninstall …`) so the
-  blocks and tokens are cleared. To recover after the fact, delete the fenced
-  blocks from `~/.config/herdr/config.toml` (or reinstall the plugin) and run
-  `herdr server reload-config`; without those tables Herdr falls back to its
-  built-in rows, which use `state_icon` / `workspace` / `agent` and always
-  render. Herdr-radar also adds a `[ui] tab_bar_right` command that reads
-  `~/.local/state/herdr/plugins/hhdebb.herdr-radar/tabbar.txt` every few
-  seconds — that entry keeps failing in `herdr-server.log` until the block is
-  removed.
+- `projectSettingsOverrides` — per-project state keyed by project id; it belongs
+  to this machine, not to a public repo.
+- `providerInstances.opencode.config.serverPassword` — a credential. Only
+  `config.serverUrl` is declared; the recursive merge keeps the live password.
+- `client-settings.json` and `keybindings.json` — window, voice, browser and key
+  state, plus hardware device ids. Neither `clientSettings` nor `keybindings` is
+  set, so neither file is touched at all.
 
-### Herdr Picker plugin
-
-A `.sh` herdr plugin (`modules/home/ai/herdr/plugins/picker/`) — a generic
-fuzzy picker over eight categories, bound to **`ctrl+C`**
-(`type = "plugin_action"`, action `herdr-picker.launch`):
-
-- **spaces** — focus a herdr workspace
-- **sessions** — attach to a named herdr session
-- **tabs** — focus a herdr tab
-- **worktrees** — open/focus a git worktree (scoped to the current repo)
-- **files** — open a project file with `$EDITOR`
-- **commands** — run a custom command
-- **agents** — show agent cwd/status/workspace, then focus the agent
-- **automations** — list scheduled automations (cron, workspace, agent, last
-  run); selecting one fires it now (manual trigger)
-
-No argument = **menu** (pick a category, then an item); pass a category to jump
-straight in. The picker opens as a **small centred popup**
-(`placement = "popup"`) and everything **runs scoped to the current directory**
-(captured from `HERDR_PLUGIN_CONTEXT_JSON`). The `tv` picker includes a preview
-pane showing the selected label, source, and launch action; in **files** mode it
-previews the actual file contents instead (`bat` with line numbers when
-available, plain `cat` otherwise). The `fzf` fallback gains the same file
-preview in files mode.
-
-**Configuring the popup size** — the size is repo-managed in
-`modules/home/ai/herdr/plugins/picker/config.toml`, copied to the plugin's config
-dir on every activation (real, editable file):
-
-```toml
-[ui]
-width = "70%"         # terminal cells (integer) or a percentage like "80%"
-height = "70%"
-close_on_exit = true   # false keeps the popup open until Enter
-```
-
-A command entry may override the default for itself:
-
-```toml
-[[keys.command]]
-command = "just switch"
-description = "build + activate darwin config"
-close_on_exit = false
-```
-
-Commands come from two sources (project commands listed first):
-
-- **Global** — `[[keys.command]]` entries in `config.toml` (the plugin's own
-  keybinding is skipped).
-- **Project** — a project-local `<repo>/.herdr-picker.toml` using the same
-  format, discovered at the repo root (nearest git repo):
-
-  ```toml
-  [[keys.command]]
-  command = "just check"
-  description = "run checks"
-  ```
-
-The other categories are reachable as plugin actions too (`herdr-picker.spaces`,
-`herdr-picker.sessions`, `herdr-picker.tabs`, `herdr-picker.worktrees`,
-`herdr-picker.files`, `herdr-picker.commands`, `herdr-picker.agents`,
-`herdr-picker.automations`), so you
-can bind or trigger them directly.
-
-Registration is handled automatically: a `home.activation` block copies the two
-plugin files into a stable directory (`~/.config/herdr/plugins-managed/picker/`)
-and runs `herdr plugin link` there if the plugin isn't already registered. A
-plain `just switch` is all that's needed — no manual `herdr plugin link`.
-
-(The copy-to-a-stable-dir step matters: `herdr plugin link` canonicalises the
-linked path, so pointing it at a store symlink would go stale on every rebuild.)
-
-### Herdr Automations plugin
-
-A `.sh` herdr plugin (`modules/home/ai/herdr/plugins/automations/`),
-inspired by [herdr-shepherd](https://github.com/mikedclarke/herdr-shepherd):
-run coding agents on a cron schedule. Each automation specifies a **cron
-schedule**, **workspace**, **agent**, and **command** in a `[[automation]]`
-block in its repo's `.herdr-automations.toml` (the legacy global dir
-`~/.config/herdr/plugins/config/herdr-automations/automations/*.toml` still
-works as a fallback; names must be unique across all sources):
-
-```toml
-[[automation]]
-name = "morning-digest"
-description = "Weekday tech-news briefing"  # optional: shown in list/picker/notifications
-cron = "15 6 * * 1-5"          # 5-field cron (or @hourly/@daily/@weekly/@monthly/@yearly)
-workspace = "ops"              # herdr workspace label (created if missing)
-agent = "claude"               # herdr agent kind (claude | codex | pi | opencode | ...)
-model = "sonnet"               # optional: --model for kinds that accept it
-agent_args = ["--verbose"]     # optional: verbatim extra flags for the agent
-command = "Prepare the morning digest per DIGEST.md."
-directory = "~/projects/ops"   # optional cwd when creating the workspace
-enabled = true                 # optional, default true (omitted = live)
-auto_close = true              # optional: close the workspace when the run ends
-watch_minutes = 240           # optional: stop watching after N minutes (default 240)
-```
-
-A daemon spawned by the plugin's `[[startup]]` hook ticks once a minute over
-every repo in its registry (`automations.sh repos add <path>`; the wizard
-registers automatically) plus the global fallback dir, and fires due
-automations as visible herdr workspaces (resolve-or-create the
-workspace, start the agent in a pane, submit the command), then leaves the
-session open for review. Semantics mirror shepherd's: edits to the TOML files
-apply within a minute with no restart, missed schedules are dropped (no
-backfill after sleep/downtime), an automation never fires twice in the same
-minute, and a manual run refuses while a scheduled run is still active.
-A background watcher follows each scheduled run: one notification if the
-agent blocks on input, `completed` / `attention` / `cancelled` recorded to
-history (`auto_close` tidies the workspace on completion, `watch_minutes`
-bounds the watch), and pre-start failures (herdr unreachable, prompt
-rejected) retry on later ticks up to 3 attempts within 10 minutes.
-A broken entry disables only itself (other blocks in the same file keep running)
-and shows its error in listings. Each
-run's pane gets `HERDR_AUTOMATION=<name>` and `HERDR_TRIGGER=<schedule|manual>`
-in its environment.
+**First activation on a machine that already has the app.** `brew bundle` has no
+`--adopt`, and the cask's `app` artifact raises rather than overwriting an
+existing `/Applications/T3 Code (Beta).app`. Adopt it once by hand:
 
 ```bash
-# from inside herdr (the daemon needs herdr's socket env)
-automations.sh daemon --detach  # start the scheduler (the startup hook does this)
-automations.sh list             # table: name, schedule, enabled, last + next run
-automations.sh status           # daemon liveness + the list
-automations.sh run <name>       # fire now (manual trigger)
-automations.sh open <name>      # focus the workspace of the last run
-automations.sh history [name]   # newest-first run history
-automations.sh show <name>      # details + run/enable/open actions
-automations.sh board [--once]   # live htop-style table (static with --once)
-automations.sh repos [add|remove <path>]  # repo registry
-automations.sh enable <name> | automations.sh disable <name>
+brew install --cask --adopt t3-code
 ```
 
-(The CLI lives at `~/.config/herdr/plugins-managed/automations/automations.sh`
-after `just switch`.)
+With `auto_updates` the adopt skips the version comparison and leaves the
+installed app where it is — it only registers it, so a running T3 Code is not
+disturbed. This is the exception to the rule in
+[darwin.md → Homebrew](darwin.md#homebrew) that a hand-copied app cannot be
+declared.
 
-All automations are visible in the picker (`ctrl+C` → **Automations**, or the
-`herdr-picker.automations` action), which shows each entry's description, cron, workspace,
-agent, and last run. The list leads with a **+ board** row (live htop-style
-table: vim navigation, run/enable/open keys, auto-refresh) followed by
-**+ new automation…**, then one row per automation — selecting one opens a
-details view (schedule, next run, history) with run/enable/open actions.
-**+ new automation…** opens a guided creation wizard (schedule presets,
-workspace/agent pickers, validation with the daemon's own parser) that appends
-to the current repo's `.herdr-automations.toml` (registering the repo and
-migrating any global automations in on first save), enabled from the start.
-Same wizard via `automations.sh new`.
-First run seeds a disabled
-`example-cron.toml`; automation files are user data and are never overwritten
-by later `just switch` runs.
+**The cask's zap stanza is destructive.** It trashes
+`~/Library/Application Support/t3code-v2`, which holds every thread, the state
+database and the attachments — not just the app. The cask is declared in
+`casks`, so `cleanup = "zap"` never reaches it; keep it declared.
 
-### Pi pane state (`pi-extensions/`)
+**Worktrees.** T3 creates its worktrees under `~/.t3/worktrees/<repo>/<slug>-<hash>`,
+which is outside the roots `git-worktree-gc` sweeps (see the Claude Code
+section above), so T3 cleans up its own — the
+two `storageCleanup` flags above. Do not point Claude's worktree rule at that
+directory: T3 treats any path containing `/.t3/worktrees/` as its own and will
+delete it.
 
-herdr's pi integration (`~/.pi/agent/extensions/herdr-agent-state.ts`, written
-by `herdr integration install pi` and **herdr-managed — do not edit it**) reports
-whether a turn is *running*, and that is all herdr's sidebar, `agent list` and
-the kanban board know. Pi's `ask_user_question` runs **inside** a turn, so a pane
-sitting on a questionnaire kept reporting `working`: the board's card stayed in
-**In Progress** and the spinner never stopped, even though the agent was stopped
-waiting on you.
+A headless `t3 serve` service is available at `programs.t3code.server.enable`
+(a launchd agent on darwin, a systemd user service on Linux) but is **not**
+enabled here — the desktop app already runs the server on port 3773.
 
-`modules/home/ai/herdr/pi-extensions/herdr-ask-blocked.ts` is a **sibling**
-extension — `home.file` → `~/.pi/agent/extensions/`, the place herdr's own file
-header points extra hooks at — that translates
-`@juicesharp/rpiv-ask-user-question`'s `rpiv:ask-user:blocked` event onto the
-`herdr:blocked` channel the integration already consumes (the same channel
-pi-subagents uses to report a run that needs attention). It raises at most once
-per lower, labels the state with the question being asked, and clears on
-`agent_settled` as a safety net, so the integration's count cannot stick.
+**Menu bar.** The OmniShell bar lists T3's threads through the `t3-agents`
+widget, fed by a launchd agent that reads T3's own state database, because the
+CLI cannot enumerate threads across projects. See
+[docs/darwin.md → OmniShell](darwin.md#omnishell).
 
-So a waiting pane reads **Blocked** while the questionnaire is open and
-**Working** again the instant you answer — which is exactly the transition the
-board's Blocked ⇄ In Progress reconciliation watches for. Extensions load at Pi
-startup: restart Pi (or `/reload` for an auto-discovered file) after a switch.
-
-### Herdr Kanban plugin
-
-The board lives in its own repo —
-[adace123/herdr-kanban](https://github.com/adace123/herdr-kanban) — pinned here
-as the `herdr-kanban` flake input and enabled as `programs.herdr-kanban` in
-`herdr.nix`. That repo owns the Python TUI, its Nix packaging, and the
-deployment (the plugin directory, the config copy, `herdr plugin link`,
-restarting the reconciler). This repo keeps the keybindings, the pi-side bridge
-below, and `kanban-config.toml` with our workspace codes and model names.
-
-A board for agent work: every card carries the workspace it belongs to, the
-agent that should do it, and that agent's live state. Press `s` on a card and
-the board opens a tab in that workspace, starts the agent there, and hands it
-the task; found work becomes a linked card instead of a lost sentence in chat.
-
-**It has its own manual:
-[herdr-kanban/docs/kanban.md](https://github.com/adace123/herdr-kanban/blob/main/docs/kanban.md).**
-The shortcuts worth knowing from here:
-
-- `prefix+k` — the board, as an overlay over the current pane
-- `ctrl+shift+k` — capture a task in a popup; `^n` on that form saves **and**
-  sends it in one keystroke
-- `s` — send the selected card, `!` — show only the cards whose agents are
-  waiting on an answer
-
-## Herdr mobile (dathomir)
-
-The official [Herdr mobile app](https://herdr.dev/mobile/) drives agents through
-**herdr-core** over SSH — no bridge, no vhost, no pairing. That host-side setup
-is not home-manager: it runs on `dathomir`, the machine whose core owns the
-agents, in [`modules/nixos/herdr-core.nix`](../modules/nixos/herdr-core.nix) —
-the core, Claude Code and omp (prebuilt llm-agents omp; the source-built
-`omp-native` OOMs the 2 OCPU guest), plus linger and a `systemd --user` oneshot
-that keeps the core running across logouts.
-
-The phone connects as the **same Unix user** as the core (`nixos`), through
-Tailscale SSH, which the tailnet policy puts in check mode. Agents started there
-work on dathomir's checkouts; the app moves no files, so code travels over git
-(or `rsync`). See
-[docs/dathomir.md → Herdr core](dathomir.md#herdr-core-agents-on-your-phone-over-ssh).
+**Remote environment.** `modules/nixos/t3code.nix` runs a server on dathomir that
+the app links to, so threads can run their agents there instead of on the laptop.
+See [docs/dathomir.md → T3 Code](dathomir.md#t3-code-remote-environment).
 
 ## Adding / changing agents
 

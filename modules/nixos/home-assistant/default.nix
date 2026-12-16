@@ -55,6 +55,8 @@ let
     cp ${./automations/charge-6-battery.yaml} $out/automations/charge-6-battery.yaml
     cp ${./automations/workout-complete-notification.yaml} $out/automations/workout-complete-notification.yaml
     cp ${./automations/home-assistant-issue-alert.yaml} $out/automations/home-assistant-issue-alert.yaml
+    cp ${./automations/backup-freshness.yaml} $out/automations/backup-freshness.yaml
+    cp ${./automations/ring-health.yaml} $out/automations/ring-health.yaml
     cp ${./scripts/car-maintenance.yaml} $out/scripts/car-maintenance.yaml
     cp ${./dashboards/system.yaml} $out/dashboards/system.yaml
     cp ${./dashboards/ring.yaml} $out/dashboards/ring.yaml
@@ -198,6 +200,28 @@ in
       fi
       chown hass:hass ${hassDir}/automations.yaml
       chmod 0644 ${hassDir}/automations.yaml
+      # The UI writes here, and configuration.yaml now includes both files.
+      # Seed them so the first UI-created script/scene has something to load,
+      # and so HA's config check never sees an !include of a missing file.
+      if [ ! -e ${hassDir}/scripts.yaml ]; then
+        printf '{}\n' > ${hassDir}/scripts.yaml
+      fi
+      chown hass:hass ${hassDir}/scripts.yaml
+      chmod 0644 ${hassDir}/scripts.yaml
+      if [ ! -e ${hassDir}/scenes.yaml ]; then
+        printf '[]\n' > ${hassDir}/scenes.yaml
+      fi
+      chown hass:hass ${hassDir}/scenes.yaml
+      chmod 0644 ${hassDir}/scenes.yaml
+      # Seed the backup marker only when it is missing. The restic job advances
+      # it after a successful snapshot; the backup-freshness automation treats a
+      # missing file as "never succeeded". Seeding at activation gives a fresh
+      # deploy one full 03:30 window before that can page, without ever moving a
+      # timestamp that a later failed backup left behind.
+      if [ ! -e ${hassDir}/.backup-status ]; then
+        ${pkgs.coreutils}/bin/date -u +%Y-%m-%dT%H:%M:%SZ > ${hassDir}/.backup-status
+      fi
+      ${pkgs.coreutils}/bin/chown hass:hass ${hassDir}/.backup-status
       ${pkgs.coreutils}/bin/install -Dm644 ${
         config.sops.templates."hass-configuration.yaml".path
       } ${hassDir}/configuration.yaml

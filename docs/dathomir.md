@@ -740,63 +740,130 @@ it first locks everyone out of the hub.
 Neither Pocket ID's database nor the hub's is backed up, so losing this host means
 re-enrolling passkeys and re-adding systems; see [docs/backups.md](backups.md).
 
-## Herdr core (agents on your phone, over SSH)
+## T3 Code (remote environment)
 
-`modules/nixos/herdr-core.nix` makes this host one the official
-[Herdr mobile app](https://herdr.dev/mobile/) can drive. There is no bridge, no
-port and no vhost: the phone connects to **herdr-core** (`hc`) over SSH and talks
-to the core directly, so the only thing that has to be reachable is sshd on the
-tailnet, and the only credential is the tailnet's own.
+`modules/nixos/t3code.nix` runs a T3 Code server here so the desktop app on
+endor can link this host as a **remote environment**: threads started against it
+run their agents on dathomir, and the work stays here.
 
-What it installs:
+- **`t3code`** from llm-agents, pinned by the flake, with `providerPackages`
+  trimmed to `claude-code` and `codex` — the default set would put five agent
+  CLIs on a 45 GB Always-Free disk for the two the threads here use.
+- **`systemd.services.t3code`** — a *system* unit running as `nixos`, not
+  upstream's `t3 service install` user unit. That one is rewritten by
+  `t3 update`, which would fight the flake for the version, and it needs
+  lingering to survive logout. Nothing here needs a user manager kept alive.
+- **Binding** — `T3CODE_LAN=true` listens on the LAN and tailnet addresses
+  rather than loopback. There is no public IP and no vhost: the tailnet is the
+  only way in. Binding is not the access control — a new client still needs a
+  pairing code from `t3 pair` on the host, and those are never logged.
+- **Reachability** — served two ways, both tailnet-only:
+  - **`https://t3.figtreelab.dev`** through Caddy on `:443`, which is what the
+    phone and the hosted web app use. The name is a `t3-domain` sops secret, the
+    DNS record lives in `infra/dns.tf`, and every member device already reaches
+    `dathomir:443` — so this route needs no per-device ACL grant.
+  - **`tcp:3773` direct**, granted in `infra/tailscale/tailscale.tf` to **endor
+    only** (`{"src": ["endor"], "dst": ["dathomir"], "ip": ["tcp:3773"]}`).
+  T3 is a direct HTTP client rather than one of Caddy's `:443` vhosts, so the
+  desktop app uses the port; `t3 pair` prints a LAN address, so the pairing link
+  the Mac uses carries the tailnet IP instead
+  (`http://100.89.136.120:3773/pair#token=…`).
+- **Providers** — the wrapper puts `claude`, `codex` and `pi` on the server's
+  `PATH`; `git` and `gh` come from the unit's `path` because an agent needs them
+  to commit, push and open the pull request a thread is about. Each provider is
+  still authenticated here, as `nixos`, with its own CLI: those logins are what
+  the server inherits, and `~/.pi` (extensions, MCP, providers) is per-host, so
+  pi starts bare here and needs one sign-in:
 
-- **`herdr-core`** from llm-agents — the runtime holding every terminal, with
-  `hc` on the login shell's `PATH` (via `environment.systemPackages`).
-- **`git`** — agents work on checkouts of real repositories, and the base system
-  ships no git. `curl` and `rsync` are already there for moving files on and off
-  the host; there is no sync layer between it and the laptop.
-- **Claude Code and omp**, which report through OSC 7501 and so land in the
-  app's Inbox. omp is the **prebuilt llm-agents** package, not the repo's own
-  `omp` flake input: that input's `omp-native` bun compile OOMed this guest
-  twice while deploying (2026-11-08), each time wedging it hard enough to need
-  an OCI reset.
+  ```bash
+  ssh -t nixos@dathomir-1 pi        # sign in as nixos; nothing is shared with endor
+  ```
 
-Two per-user pieces keep the herd alive:
+  pi is llm-agents' build (1.10.0), not this repo's `inputs.pi` pin (1.4.0, what
+  endor runs): the pin has no aarch64-linux build in any configured
+  substituter, so it would compile on this 2 vCPU host, while llm-agents'
+  substitutes from `cache.numtide.com`. Same upstream project, and the two are
+  independent agents, so the versions do not have to agree.
 
-- `users.users.nixos.linger = true` — without it the systemd `--user` manager
-  stops at logout and takes the core, with every terminal in it, along.
-- `systemd.user.services.herdr-core` — a oneshot running `hc server start` (it
-  daemonizes and returns). There is no herdr-app on a headless host, so this
-  unit is what makes the terminals exist at boot.
+  `nodejs` is on the system PATH for pi's own package manager only: `pi install`
+  and `pi update` shell out to `npm` to fetch extensions, and the host has no
+  node otherwise. Running pi does not need it.
 
-Connecting the phone:
+  Extensions are that user's own state, installed once as `nixos` — not
+  declarative, because they are npm packages fetched at install time:
 
-1. Install Herdr from the App Store or Google Play and tap **Connect a machine**.
-2. Use `nixos@dathomir` (or the tailnet address). Tailscale SSH is on, so no key
-   has to be copied — but the tailnet policy puts a member's SSH in **check
-   mode** (`infra/tailscale/tailscale.tf`), so the first connection, and any
-   after the 12-hour check window, asks for a browser sign-in.
-3. Connect as the **same user the core runs as** (`nixos`); the core is
-   per-user, so root's core is a different, empty herd.
+  ```bash
+  pi install npm:@commandcode/pi-commandcode-provider@0.3.0   # Command Code sub
+  ```
 
-Agents started from the phone live in that core, so they survive the phone
-disconnecting and the laptop being closed. Terminals and agents appear as soon
-as the core runs; spaces and tabs appear once the desktop Herdr app has looked
-at this machine (`hc machine add --install root@dathomir` from the Mac, then open
-that machine there).
+  Their credentials land in `~/.pi/agent/auth.json`, mode `0600`. For Command
+  Code the entry is a static `{type: "api_key", key}` — no refresh token, so a
+  copy cannot fight the original over rotation and a thread's provider needs only
+  that file to exist. This host's copy came from endor; to replace it, either run
+  `pi` here and `/login command-code`, or copy the entry again. Verify with:
 
-Harness credentials live in `nixos`'s home: log in once over SSH (`claude`,
-`omp`). Any repo the agents push to needs its own credential here too — the
-mobile app moves no files between machines.
+  ```bash
+  pi list                                                    # the package
+  pi -p ok --model command-code/deepseek/deepseek-v4.1-flash  # the credential
+  ```
 
-Operational notes:
+  Only what was installed here is present: no extensions, no MCP servers, and no
+  other provider credentials from endor, so a thread on this host cannot use
+  `opencode-go` or `openrouter` until those are added the same way.
+- **GitHub** — `git` and `gh` are on the system PATH *and* the unit's, with an
+  identity in `/etc/gitconfig` matching endor's (`modules/home/git.nix`), minus
+  the signing key: 1Password's SSH agent is not on this host, and a signingkey
+  without a reachable agent fails every commit. Without that identity git refuses
+  to commit at all, which is what an agent hits first.
 
-- `hc server status` and `hc ls` as `nixos` show what the core holds; `hc kill
-  <t>` ends one terminal.
-- A lost terminal (core crash, reboot) gets a shell in its last folder; its
-  original command is never re-run. Use `hc run --keep` where that matters.
-- Nothing is published: no DNS name, no Caddy vhost, no tunnel. Keep it that
-  way — the app is a shell into this host, gated only by the tailnet.
+  `gh` needs a token and there is no browser here for `gh auth login`, so it
+  comes from sops: `gh-token` in `secrets/dathomir.yaml` is rendered into
+  `/run/secrets/rendered/t3code-env` (`0400`, owner `nixos`) and the unit loads it
+  as `EnvironmentFile`, giving both `gh` and the credential helper `GH_TOKEN`.
+  An SSH session gets the same by hand:
+
+  ```bash
+  set -a; . /run/secrets/rendered/t3code-env; set +a
+  git -C ~/nixos-config-v2 push          # gh serves the credential
+  gh auth status                          # shows the token's scopes
+  ```
+
+  Rotating it is a sops edit plus `systemctl restart t3code` — the rendered file
+  keeps its path, so systemd only restarts on a *template* change, not a value
+  change. A fine-grained PAT scoped to the repos agents should touch (Contents,
+  Pull requests, Issues) is the right shape; nothing here needs `repo` on every
+  repository the account can see.
+- **Headroom** — the server itself is small; the agents are what fill a 2 vCPU /
+  12 GB box. `OOMPolicy = continue` keeps the server up when one agent is killed
+  for memory instead of taking every thread down with it, and the app itself
+  reports "Low on memory" / "Machine overloaded" in the sidebar.
+- **Worktree cleanup** — `worktreeOnMerge` and `worktreeOnDelete` are settings of
+  *this environment*, not of the app. `t3code.nix` merges them into
+  `~/.t3/userdata/settings.json` at every activation instead of owning that file,
+  because the server writes provider instances, favourites and project overrides
+  there too. Turning them off in the GUI reverts on the next switch, by design.
+- **Backup** — `t3code-restic.nix` sends `~/.t3/userdata` to the same R2 repository
+  as the other dathomir jobs (tag `t3code`, 03:30). It does **not** stop the
+  service — a thread can be mid-turn for hours — so the database is snapshotted
+  with SQLite's own `.backup` and the rest is copied as files. Worktrees, caches
+  and the provider CLIs' state are excluded. See
+  [docs/backups.md](backups.md#the-items).
+- **Phone** — install the T3 Code mobile app (iOS/Android), which is a *remote*:
+the work stays here. Pair it through the Caddy name, since the Caddy name is what
+the phone can resolve and the existing `tcp:443` grant already covers it. Paired
+devices stay signed in while active; a client idle for 30 days must re-pair.
+
+Linking it from the Mac:
+
+```bash
+ssh nixos@dathomir-1 't3 pair'      # pairing code for the desktop app
+# then, from the app: Settings -> Sharing & access, or `t3 environment link`
+t3 environment list                  # shows whether each link answers
+```
+
+`t3 pair --tailscale` is not the shortcut it looks like: it runs `tailscale
+serve`, which needs root or `tailscale set --operator=nixos` on the host, and it
+would want `:443` — already Caddy's.
 
 ## Destroying the VPS
 

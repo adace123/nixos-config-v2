@@ -5,7 +5,7 @@
 }:
 
 let
-  # Prebuilt, cache-backed agent CLIs; see claude.nix and herdr.nix.
+  # Prebuilt, cache-backed agent CLIs; see claude.nix and pi.nix.
   llmAgents = inputs.llm-agents.packages.${pkgs.stdenv.hostPlatform.system};
 in
 {
@@ -13,7 +13,7 @@ in
     ./claude.nix
     ./hermes.nix
     ./pi.nix
-    ./herdr/herdr.nix
+    ./t3code.nix
     ./omp.nix
     ./worktree-gc.nix
   ];

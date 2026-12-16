@@ -17,7 +17,7 @@
     ./ollama.nix
     ./launchd.nix
     ./git.nix
-    ./omniwm.nix
+    ./omniwm
     ./ghostty.nix
     ./fastfetch.nix
     ./ai

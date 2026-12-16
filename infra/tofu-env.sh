@@ -69,6 +69,7 @@ load_secrets_file() {
 	TF_VAR_gatus_domain="$(yq_secret gatus-domain "$decrypted_file")"
 	TF_VAR_wiki_domain="$(yq_secret wiki-domain "$decrypted_file")"
 	TF_VAR_audiobookshelf_domain="$(yq_secret audiobookshelf-domain "$decrypted_file")"
+	TF_VAR_t3_domain="$(yq_secret t3-domain "$decrypted_file")"
 	# yq prints the literal string `null` for an absent key, and an empty or
 	# `null` name would be applied as a real DNS record in the zone. Fail here,
 	# before the plan, instead of creating one named after nothing.
@@ -84,7 +85,7 @@ load_secrets_file() {
 	export TF_VAR_tailscale_auth_key
 	export TF_VAR_cloudflare_api_token TF_VAR_cloudflare_zone_id
 	export TF_VAR_home_assistant_domain TF_VAR_beszel_domain TF_VAR_pocket_id_domain TF_VAR_gatus_domain
-	export TF_VAR_wiki_domain TF_VAR_audiobookshelf_domain
+	export TF_VAR_wiki_domain TF_VAR_audiobookshelf_domain TF_VAR_t3_domain
 
 	rm -f "$decrypted_file"
 }

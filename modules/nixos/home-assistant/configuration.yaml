@@ -21,14 +21,17 @@ auth_oidc:
 # be ignored — and hard-removed in 2027.2. Kept here: nothing; Caddy still
 # reverse_proxies 127.0.0.1:8123 and 127.0.0.1/32 is in the UI's trusted list.
 default_config:
-homeassistant:
-  # camera.record may only write under allowlisted paths.
-  allowlist_external_dirs:
-    - /media/doorbell
 shell_command:
   # 7-day rolling purge for doorbell clips (mmin +1440*7 would drift on the
   # Pi's stepped clock; -mtime +7 is day-granular and good enough here).
-  purge_doorbell_clips: "find /media/doorbell -maxdepth 1 -name '*.mp4' -mtime +7 -delete"
+  # `*.mp4.tmp` is the recorder's in-progress file: an interrupted recording
+  # or a failed finishing rename leaves one behind, and it can never play, so
+  # age those out after a day instead of keeping them a week.
+  purge_doorbell_clips: "find /media/doorbell -maxdepth 1 -name '*.mp4.tmp' -mtime +1 -delete; find /media/doorbell -maxdepth 1 -name '*.mp4' -mtime +7 -delete"
+  # Exit 0 only when the clip exists and is non-empty. The front-door
+  # recording automation uses the action response to tell a saved clip from a
+  # stream that failed after the Ring session was already up.
+  doorbell_clip_check: "test -s /media/doorbell/{{ clip }}"
 logger:
   default: info
   logs:
@@ -62,6 +65,9 @@ frontend:
 config:
 mobile_app:
 zeroconf:
+# One block only: HA's YAML loader keeps the last duplicate key and logs a
+# warning, so a second `homeassistant:` mapping silently discards its contents
+# (the allowlist below used to live in its own block and was dropped).
 homeassistant:
   name: Coruscant
   latitude: 34.05
@@ -71,6 +77,12 @@ homeassistant:
   time_zone: __TIME_ZONE__
   external_url: https://__EXTERNAL_DOMAIN__
   internal_url: https://__EXTERNAL_DOMAIN__
+  # camera.record may only write under allowlisted paths. HA seeds this with
+  # /config/www plus the container's media dirs (/media here), so the entry is
+  # redundant today — kept explicit so a future media_dirs change cannot
+  # silently break doorbell recording.
+  allowlist_external_dirs:
+    - /media/doorbell
 # --- Alexa Notify Me (notifymyecho.com REST skill) ---
 # Sends a notification to all Echo devices linked to the Notify Me skill.
 # Call from automations with:
@@ -271,6 +283,19 @@ command_line:
       unit_of_measurement: "MHz"
       icon: mdi:speedometer
       value_template: "{{ (value | float / 1000) | round(0) }}"
+  - sensor:
+      # Written by the nightly restic job only after the HA snapshot and the
+      # prune both succeed (see restic.nix), inside /config so the container
+      # can read it. Unavailable when the file is missing (first boot, or the
+      # marker was never written). The backup-freshness automation alerts when
+      # this goes stale: a failed or skipped backup never advances it.
+      name: "HA Backup Last Success"
+      unique_id: ha_backup_last_success
+      command: "cat /config/.backup-status"
+      device_class: timestamp
+      icon: mdi:backup-restore
+      scan_interval: 3600
+      value_template: "{{ value | trim }}"
 # System and Ring dashboards are declaratively managed in dashboards/*.yaml
 lovelace:
   dashboards:
@@ -287,7 +312,14 @@ lovelace:
       icon: mdi:shield-home
       show_in_sidebar: true
       filename: dashboards/ring.yaml
+# Labelled top-level blocks: HA merges every key whose domain matches, so the
+# files the UI owns and the files this repo owns can both be loaded. Without
+# the `ui` keys a script or scene created in the UI is written to
+# scripts.yaml / scenes.yaml, which nothing included — it appeared to save,
+# then vanished on the next reload. Activation seeds both UI files when absent.
 automation manual: !include_dir_merge_list automations/
 automation ui: !include automations.yaml
-script: !include_dir_merge_named scripts/
-scene: !include_dir_merge_list scenes/
+script manual: !include_dir_merge_named scripts/
+script ui: !include scripts.yaml
+scene manual: !include_dir_merge_list scenes/
+scene ui: !include scenes.yaml

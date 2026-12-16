@@ -45,6 +45,13 @@ Automations created in the Home Assistant UI are stored in the persistent, writa
 `/var/lib/hass/automations.yaml`; activation initializes that file only when it does
 not exist, so later deployments preserve UI changes.
 
+Scripts and scenes use the same split through labelled top-level blocks
+(`script manual`/`script ui`, `scene manual`/`scene ui`). A UI-created script is
+written to `scripts.yaml` and a UI scene to `scenes.yaml`; activation seeds both
+when absent, and the repo owns `scripts/` and `scenes/`. Without the `ui` keys
+those files were never included — a script or scene created in the UI looked
+saved and then vanished on the next reload.
+
 The **Home Assistant issue alert** automation (phone push on ERROR/CRITICAL log
 events) is declarative (`automations/home-assistant-issue-alert.yaml`). It filters
 out transient, self-recovering errors — TP-Link Kasa device timeouts and the
@@ -125,9 +132,15 @@ RTSP camera is for `camera.record` and on-demand viewing, not ambient display.
 
 `automations/front-door-record.yaml` records a 30s clip on ding or motion
 (`camera.record` with explicit `duration`; HA defaults it to 30s anyway) into
-`/media/doorbell/<YYYY-MM-DD_HH-MM-SS>.mp4`, then pushes a phone notification
-whose `clickAction` deep-links to that clip. `front-door-purge.yaml` deletes
-clips older than 7 days at 03:15. Clips are **not** backed up to R2.
+`/media/doorbell/<YYYY-MM-DD_HH-MM-SS>.mp4`. It runs `mode: single` because a
+stream can only record once: a second event during the 30s window is dropped
+rather than cancelling the in-flight recording. After recording it checks the
+file with `shell_command.doorbell_clip_check` (`test -s`) and only then pushes
+the phone notification whose `clickAction` deep-links to the clip; a missing or
+empty file sends a "clip failed" push instead.
+`front-door-purge.yaml` deletes clips older than 7 days at 03:15, plus
+interrupted `*.mp4.tmp` files older than a day (a cancelled or failed recording
+leaves one behind and it can never play). Clips are **not** backed up to R2.
 
 Clips appear under Media → Local Media → doorbell. That browser is
 **read-only** — there is no delete action, so removing a clip means
@@ -173,6 +186,24 @@ makes a dead sensor visible. Check them first when a door shows an implausible
 state. Editing the file needs no HA restart for content changes (Lovelace
 re-reads YAML on reload), but adding/renaming the dashboard entry in
 `configuration.yaml` does.
+
+### WiFi and comm-status alerts
+
+`automations/ring-health.yaml` pushes and raises a persistent notification for
+three failure modes:
+
+| Alert | Trigger | Meaning |
+|-------|---------|---------|
+| Weak WiFi signal | `sensor.front_door_wireless` or `sensor.beverly_hills_base_station_wireless` below -70 dBm for 30 min | Device is at the edge of coverage; expect missed events before a disconnect. |
+| Device comm error | any `sensor.*_info` in `error` for 30 min | Ring has not heard from the device; check battery and signal. |
+| Bridge offline | `sensor.beverly_hills_base_station_info` `unavailable` for 30 min | ring-mqtt or MQTT is down, so every Ring entity is unavailable. |
+
+`-70 dBm` is the usual usable cut-off for 2.4 GHz IoT clients, and the 30-minute
+hold avoids alerting on Ring's periodic health samples. The bridge alert exists
+because `unavailable` is not a per-device signal: when the bridge dies every
+Ring entity goes unavailable at once, and the two per-device triggers above
+cannot see it. If ring-mqtt re-enumerates a renamed device, update the entity
+ids in the automation (they are discovery-generated, like the dashboard's).
 
 ## WiZ lights
 
@@ -539,9 +570,23 @@ cached-value warnings are still too loud.
 ## Backups
 
 Home Assistant's persistent data (`/var/lib/hass`) is backed up nightly to
-Cloudflare R2 with Restic and checked weekly. See
+Cloudflare R2 with Restic and checked weekly. See:
 **[docs/backups.md](backups.md)** for schedule, retention, listing, and the
 restore procedure.
+
+### Backup freshness
+
+`home-assistant-restic-backup` writes `/var/lib/hass/.backup-status` (inside the
+container, `/config/.backup-status`) from an `ExecStartPost` step, so the
+timestamp advances only after the HA snapshot, the prune, and ring-mqtt's
+appended backup all succeed. `sensor.ha_backup_last_success` reads that file and
+`automations/backup-freshness.yaml` pushes an alert (plus a persistent
+notification) when the sensor is missing or older than 26 hours, checking at
+10:00 and on HA start. This is the failure mode Gatus cannot see: coruscant and
+HA are up, but the timer silently did not run or the backup failed. Activation
+seeds the marker once when absent so a fresh deploy gets one full backup window
+before the first check can alert; it never moves a timestamp a failed backup
+left behind.
 
 ---
 

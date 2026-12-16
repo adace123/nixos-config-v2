@@ -1,28 +1,52 @@
 - id: "front_door_record_clip"
   alias: "Front Door Record Clip on Ding/Motion"
-  description: "Record a 30-second clip from the doorbell RTSP stream on ding or motion. Sends a phone notification with a link to the clip. Clips land in /media/doorbell; the nightly purge keeps 7 days. No R2 backup — clips are disposable."
-  mode: "restart"
+  description: "Record a 30-second clip from the doorbell RTSP stream on ding or motion, verify the file landed, and notify with a link. `mode: single` drops a second event while a clip is recording instead of cancelling the in-flight camera.record (a stream can only record once). Clips land in /media/doorbell; the nightly purge keeps 7 days. No R2 backup — clips are disposable."
+  mode: "single"
   max_exceeded: silent
   trigger:
-    - platform: state
+    - id: ding
+      trigger: state
       entity_id: binary_sensor.front_door_ding
       to: "on"
-    - platform: state
+    - id: motion
+      trigger: state
       entity_id: binary_sensor.front_door_motion
       to: "on"
   variables:
     clip_name: "{{ now().strftime('%Y-%m-%d_%H-%M-%S') }}.mp4"
+    event_name: "{{ 'Ding' if trigger.id == 'ding' else 'Motion' }}"
   action:
+    # continue_on_error: a stream that fails to start (doorbell still waking,
+    # go2rtc not attached yet) must fall through to the check below and report
+    # that no clip was written, instead of aborting the automation and leaving
+    # the user with no notification at all.
     - action: camera.record
       target:
         entity_id: camera.front_door_ring_doorbell_stream
       data:
         filename: "/media/doorbell/{{ clip_name }}"
         duration: 30
-    - action: notify.mobile_app_aaron_cell
+      continue_on_error: true
+    # Exit 0 only when a non-empty file exists (shell_command.doorbell_clip_check).
+    - action: shell_command.doorbell_clip_check
       data:
-        title: "Front Door"
-        message: "{{ trigger.to_state.name }} at {{ now().strftime('%-I:%M %p') }} — clip saved"
-        data:
-          clickAction: "media-source://media_source/local/doorbell/{{ clip_name }}"
-          tag: "front-door-clip"
+        clip: "{{ clip_name }}"
+      response_variable: clip_check
+      continue_on_error: true
+    - choose:
+        - conditions: "{{ clip_check is not defined or clip_check.returncode != 0 }}"
+          sequence:
+            - action: notify.mobile_app_aaron_cell
+              data:
+                title: "Front Door — clip failed"
+                message: "{{ event_name }} at {{ now().strftime('%-I:%M %p') }}: no clip was written. Check the Ring doorbell stream."
+                data:
+                  tag: "front-door-clip-failed"
+      default:
+        - action: notify.mobile_app_aaron_cell
+          data:
+            title: "Front Door"
+            message: "{{ event_name }} at {{ now().strftime('%-I:%M %p') }} — clip saved"
+            data:
+              clickAction: "media-source://media_source/local/doorbell/{{ clip_name }}"
+              tag: "front-door-clip"

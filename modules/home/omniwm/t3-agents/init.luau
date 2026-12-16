@@ -1,45 +1,49 @@
 -- SPDX-License-Identifier: MIT
 --
--- Herdr agents that need a person, in the OmniShell bar, drawn like Herdr's own
--- agent sidebar: a round status dot, the agent's own mark, its name, and a dim
--- line with its space and tab. Blocked is announced even if the pane is visible
--- somewhere: it is waiting on a person, and the bar is a better place to notice
--- that than a space you are not on.
+-- T3 Code threads that need a person, in the OmniShell bar, drawn like T3's own
+-- thread list: a round status dot, the provider's mark, and a dim line naming
+-- the project and thread.
 --
--- Nothing here polls. The `herdr-agents` launchd agent reads herdr-core's
--- terminal list and pushes the rows this list is built from over OmniWM's IPC:
+-- Nothing here polls. The `t3-agents` launchd agent reads T3 Code's state
+-- database and pushes the rows this list is built from over OmniWM's IPC:
 --
---   herdr.counts  one "state=N" pair per status present, for the bar
---   herdr.rows    one "state<TAB>agent<TAB>space / tab" line per agent that is
---                 working, blocked or done, with Herdr's raw agent id for the
---                 mark below
+--   t3.counts  one "state=N" pair per state present, for the bar
+--   t3.rows    one "state<TAB>provider<TAB>label<TAB>target" line per thread
+--              that is needs, failed, working or done, with T3's raw provider
+--              instance id for the mark below and the thread's
+--              "<environment>/<thread>" pair for the click
 --
 -- `omniwmctl shell set` values last until OmniWM quits, which is why the agent
 -- re-pushes them every 30 seconds: a relaunched bar would otherwise list
--- nothing until the next agent changed state.
+-- nothing until the next thread changed state.
 
-local HERDR_BUNDLE = "dev.herdr.app"
+local T3_BUNDLE = "com.t3tools.t3code"
 
--- Herdr's sidebar marks: a 7 pt round dot per state — no glyphs, no fills. Its
--- theme's roles map onto OmniShell's warning/success/accent. Working gets a dot
--- too rather than the sidebar's spinner: `ui.image` takes raster frames only,
--- and a rotating dot would not read as one.
+-- "needs" is a thread blocked on a person — a permission prompt or a question.
+-- "done" is one that settled while it was not being looked at; the agent stops
+-- reporting it as done once the thread has been visited.
 local DOT = 7
-local STATE_COLOR = { blocked = "warning", done = "success", working = "accent" }
-local BAR_COLOR = { blocked = "warning", done = "success", working = "accent", idle = "mutedForeground", error = "error" }
-local BAR_ORDER = { "blocked", "done", "working", "idle", "error" }
+local STATE_COLOR = { needs = "warning", failed = "error", working = "accent", done = "success" }
+local BAR_COLOR = { needs = "warning", failed = "error", working = "accent", done = "success", idle = "mutedForeground" }
+local BAR_ORDER = { "needs", "failed", "working", "done" }
 local FACTS_COLOR = "mutedForeground"
 
--- Clicking a row brings Herdr to the front. Luau cannot run a program, so the
--- pane itself cannot be focused from here (`herdr-app do agent.focus --terminal
--- t…` would need a native provider); opening the app is the host command that
--- gets closest, and Herdr has no URL scheme to deep-link into a pane.
-local OPEN_HERDR = "notifications open " .. HERDR_BUNDLE
+-- Clicking a row opens that thread. T3 Code accepts `t3code://threads/<env>/
+-- <thread>` and navigates to it (`promptLinkAppPath` in its own bundle) — the two
+-- ids are the same pair its web links use, https://app.t3.codes/threads/<env>/
+-- <thread>. Luau cannot run a program, but it can hand a URL to the system
+-- (`omniwm.open`), which is what makes this a real deep link rather than just
+-- raising the app.
+--
+-- A row without a target (no environment id on disk yet) falls back to the
+-- command that opens and focuses the app, which is all the bar could do before.
+local OPEN_T3_APP = "notifications open " .. T3_BUNDLE
 
--- Agent id -> the mark from Herdr's program table (`icons/*.svg` there,
--- rendered to PNG beside this file; see assets/LICENSE-LobeHub.txt). The row's
--- text is the workspace, so the agent is identified by its mark alone.
-local AGENTS = {
+-- Provider instance id -> the mark, rendered to PNG beside this file from the
+-- provider logos (see assets/LICENSE-LobeHub.txt). Aliases cover the driver
+-- names T3 uses when no instance id was recorded.
+local PROVIDERS = {
+    ["claudeAgent"] = "assets/claude.png",
     ["claude"] = "assets/claude.png",
     ["claude-code"] = "assets/claude.png",
     ["codex"] = "assets/codex.png",
@@ -47,7 +51,7 @@ local AGENTS = {
     ["omp"] = "assets/omp.png",
 }
 
--- One popout row is the same width for every agent: status column, mark, and
+-- One popout row is the same width for every thread: status column, mark, and
 -- the text column get fixed widths instead of sizing to their contents.
 local PANEL_WIDTH = 320
 local PANEL_PAD = 8
@@ -72,9 +76,9 @@ local function scaled(ctx)
     return bar_style(ctx).height / 32
 end
 
--- The frame around one bar item, matching Default's `look.bar`: a capsule
--- when the bar is transparent with Item Backgrounds on, a soft fill when only
--- Item Backgrounds is on, and nothing otherwise.
+-- The frame around one bar item, matching Default's `look.bar`: a capsule when
+-- the bar is transparent with Item Backgrounds on, a soft fill when only Item
+-- Backgrounds is on, and nothing otherwise.
 local function frame(ctx, props)
     local style = bar_style(ctx)
     local scale = scaled(ctx)
@@ -110,42 +114,42 @@ local function dot(ctx, color)
     return ui.box{ w = size, h = size, radius = size / 2, fill = color }
 end
 
--- The sidebar's status column: one width whatever the mark, so names line up.
+-- The status column: one width whatever the mark, so labels line up.
 local function status_cell(ctx, color)
     local scale = scaled(ctx)
     return ui.row{ w = STATUS_WIDTH * scale, h = DOT * scale, pad = 0, gap = 0, dot(ctx, color) }
 end
 
-local function agent_cell(ctx, agent)
+local function provider_cell(ctx, provider)
     local scale = scaled(ctx)
-    local mark = AGENTS[agent]
+    local mark = PROVIDERS[provider]
     if mark then
         return ui.image{ image = mark, w = ICON_SIZE * scale, h = ICON_SIZE * scale }
     end
     return ui.symbol{ name = "terminal", size = (ICON_SIZE - 1) * scale, color = FACTS_COLOR }
 end
 
--- "blocked=2 done=10 working=1" -> { blocked = 2, done = 10, working = 1 }
+-- "needs=2 done=10 working=1" -> { needs = 2, done = 10, working = 1 }
 local function counts(ctx)
     local tally = {}
-    for state, value in string.gmatch((ctx.data.vars or {})["herdr.counts"] or "", "(%a+)=(%d+)") do
+    for state, value in string.gmatch((ctx.data.vars or {})["t3.counts"] or "", "(%a+)=(%d+)") do
         tally[state] = tonumber(value) or 0
     end
     return tally
 end
 
 function render(ctx)
-    -- Herdr's mark, then how many agents sit in each status that is present.
+    -- T3's mark, then how many threads sit in each state that is present.
     local scale = scaled(ctx)
     local tally = counts(ctx)
     local props = {
-        key = "herdr-agents",
+        key = "t3-agents",
         gap = 4 * scale,
         onClick = ui.popout,
         cursor = "pointer",
     }
     props[#props + 1] = ui.icon{
-        app = HERDR_BUNDLE,
+        app = T3_BUNDLE,
         placeholder = "terminal",
         w = 16 * scale,
         h = 16 * scale,
@@ -168,23 +172,30 @@ function render(ctx)
     return frame(ctx, props)
 end
 
--- One sidebar group: a dim header and its agent rows, in Herdr's own order —
--- status dot, agent mark, then the workspace the agent runs in.
+local function row_click(target)
+    if target and target ~= "" then
+        return function()
+            omniwm.open("t3code://threads/" .. target)
+        end
+    end
+    return OPEN_T3_APP
+end
+
+-- One group: a dim header and its rows — status dot, provider mark, then the
+-- label the agent composed as "project · thread".
 local function section(ctx, title, state, entries, scale)
     local color = STATE_COLOR[state]
     local rows = {
         gap = 2 * scale,
         pad = 0,
-        key = "herdr-section-" .. state,
+        key = "t3-section-" .. state,
     }
 
-    -- Herdr's group header: the status dot, the label in that status colour,
-    -- then the count in dim text.
     rows[#rows + 1] = ui.row{
-        key = "herdr-header-" .. state,
+        key = "t3-header-" .. state,
         w = ROW_WIDTH * scale,
         h = 26 * scale,
-        -- Same inset as an agent row, so the status dots stack in one column.
+        -- Same inset as a row, so the status dots stack in one column.
         pad = ROW_PAD * scale,
         gap = 6 * scale,
         align = "center",
@@ -195,7 +206,7 @@ local function section(ctx, title, state, entries, scale)
 
     for i, entry in entries do
         local row = {
-            key = "herdr-agent-" .. state .. "-" .. i,
+            key = "t3-row-" .. state .. "-" .. i,
             w = ROW_WIDTH * scale,
             h = 26 * scale,
             pad = ROW_PAD * scale,
@@ -203,13 +214,13 @@ local function section(ctx, title, state, entries, scale)
             radius = 7 * scale,
             hover = "foreground/0.06",
             cursor = "pointer",
-            onClick = OPEN_HERDR,
-            help = entry.where,
+            onClick = row_click(entry.target),
+            help = entry.label,
         }
         row[#row + 1] = status_cell(ctx, color)
-        row[#row + 1] = agent_cell(ctx, entry.agent)
+        row[#row + 1] = provider_cell(ctx, entry.provider)
         row[#row + 1] = ui.text{
-            text = entry.where,
+            text = entry.label,
             size = 12.5 * scale,
             color = if state == "done" then FACTS_COLOR else "foreground",
             maxWidth = TEXT_WIDTH * scale,
@@ -225,11 +236,11 @@ function popout(ctx)
     local showDone = ctx.select("settings", "showDone") ~= false
     local scale = scaled(ctx)
 
-    local lists = { blocked = {}, done = {}, working = {} }
-    for line in string.gmatch((ctx.data.vars or {})["herdr.rows"] or "", "[^\n]+") do
-        local state, agent, where = string.match(line, "^(%a+)\t([^\t]*)\t(.*)$")
+    local lists = { needs = {}, failed = {}, working = {}, done = {} }
+    for line in string.gmatch((ctx.data.vars or {})["t3.rows"] or "", "[^\n]+") do
+        local state, provider, label, target = string.match(line, "^(%a+)\t([^\t]*)\t(.*)\t([^\t]*)$")
         if lists[state] and (state ~= "done" or showDone) then
-            lists[state][#lists[state] + 1] = { agent = agent, where = where }
+            lists[state][#lists[state] + 1] = { provider = provider, label = label, target = target }
         end
     end
 
@@ -241,12 +252,13 @@ function popout(ctx)
         material = "glass",
     }
 
-    -- Herdr's own priority order: blocked, done, working.
+    -- What wants a person first, then what needs attention, then the rest.
     local shown = 0
     for _, group in ipairs({
-        { "Needs you", "blocked" },
-        { "Done", "done" },
+        { "Needs you", "needs" },
+        { "Failed", "failed" },
         { "Working", "working" },
+        { "Done", "done" },
     }) do
         local entries = lists[group[2]]
         if #entries > 0 then
@@ -256,7 +268,7 @@ function popout(ctx)
     end
     if shown == 0 then
         panel[#panel + 1] = ui.text{
-            text = "No Herdr agent is running or needs you.",
+            text = "No T3 thread is running or needs you.",
             size = 12 * scale,
             color = FACTS_COLOR,
         }

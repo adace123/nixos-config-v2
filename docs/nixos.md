@@ -33,7 +33,7 @@ modules/nixos/                       # host-specific modules
 - Kernel: `pkgs.linuxPackages` (LTS), **not** `linuxPackages_latest` — see
   [Kernel and time](#kernel-and-time)
 - Hostname: `coruscant`
-- Network: Ethernet (DHCP) + optional WiFi
+- Network: Ethernet (DHCP); WiFi is not configured (see [WiFi](#wifi))
 
 ## Kernel and time
 
@@ -195,7 +195,7 @@ uniq -c | sort -rn | head` narrows down before the cap hides the evidence.
 | Beszel agent | 45876 | `nixos/beszel-agent.nix` (hub runs on dathomir) |
 | OpenKnowledge (wiki) | 8080 (loopback, via Caddy) | `nixos/open-knowledge.nix` (dathomir only) |
 | Audiobookshelf (audiobooks, podcasts) | 8000 (loopback, via Caddy) | `nixos/audiobookshelf.nix` (dathomir only) |
-| Herdr core (mobile app) | — (SSH only) | `nixos/herdr-core.nix` (dathomir only) |
+| T3 Code server (remote environment) | 3773 (LAN + tailnet, pairing-gated) | `nixos/t3code.nix` (dathomir only) |
 | Caddy (HTTPS proxy) | 443 (tailnet only) | `caddy.nix` |
 | Podman (container engine) | socket | `podman.nix` |
 | SMART (`smartd`) | — | `nixos/ssd.nix` |
@@ -322,19 +322,19 @@ updates with `NHOST=threepio just nixos-deploy`.
 | Boot SSD health | `smartctl -d sat -H /dev/sda` |
 | Journal size on disk | `journalctl --disk-usage` |
 
-## WiFi Configuration
+## WiFi
 
-WiFi is disabled by default (Ethernet only). To enable it for a deployment:
+The hosts are wired. `modules/nixos/common.nix` enables DHCP on all interfaces
+and nothing configures a wireless supplicant, so there is no SSID/PSK path in
+`just nixos-deploy` or `just nixos-init` — neither recipe reads `WIFI_SSID` or
+`WIFI_PSK`, and setting them does nothing.
 
-```bash
-WIFI_SSID=MyNetwork WIFI_PSK=supersecret just nixos-deploy
-```
-
-Or during initial install:
-
-```bash
-WIFI_SSID=MyNetwork WIFI_PSK=supersecret just nixos-init
-```
+If a host ever has to run over WiFi, enable the supplicant for that host only
+(`networking.networkmanager.enable` or `networking.wireless`) and keep the PSK
+in its `secrets/<host>.yaml` via sops-nix — never in the environment or a
+command line. coruscant and threepio stay on Ethernet on purpose: coruscant is
+the HA/Zigbee host and eero's guest network isolates clients, which breaks the
+local WiZ discovery described in [home-assistant.md](home-assistant.md).
 
 ## Tailscale Setup
 

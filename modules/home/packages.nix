@@ -36,12 +36,12 @@
     android-tools
 
     # Pre-commit tooling, so linting and `pre-commit run` also work in a shell
-    # that never loaded the flake dev shell — the herdr-kanban dispatch tabs,
-    # which skip direnv (modules/home/zsh.nix; see adace123/herdr-kanban). The hook
-    # *entries* are absolute store paths in .pre-commit-config.yaml, so what a
-    # bare shell misses is the runner and the linters AGENTS.md tells you to run
-    # by hand (statix, deadnix, nixfmt and yamlfmt are already above).
+    # that never loaded the flake dev shell. The hook *entries* are absolute
+    # store paths in .pre-commit-config.yaml, so what a bare shell misses is the
+    # runner and the linters AGENTS.md tells you to run by hand (statix, deadnix,
+    # nixfmt and yamlfmt are already above).
     prek # Pre-commit runner the repo's git hooks use
+    gitleaks # Secret scan in front of every commit (see git.nix core.hooksPath)
     shellcheck # Shell script linter
     markdownlint-cli # Markdown linter
 

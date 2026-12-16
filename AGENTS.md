@@ -11,6 +11,7 @@ This is a Nix flake-based configuration for managing macOS systems using nix-dar
 ### Primary Commands
 
 - `just check` - Run all checks (flake check, format, lint, pre-commit)
+  - The recipe resolves the hook runner itself (`prek`, else `pre-commit`, else `/opt/homebrew/bin/pre-commit`) instead of relying on `PATH`. A non-interactive shell — an agent, cron, CI — never sources `~/.zshrc`, so Homebrew's bin dir is missing and a bare `pre-commit` fails with "command not found" while the `nix flake check` and Darwin build beside it succeed. If you add a recipe that calls a Homebrew-only tool, resolve it the same way.
 - `nix flake check --all-systems` - Check flake for errors across all systems
 - `nh darwin build .#darwinConfigurations.endor` - Build configuration without activating (requires manual activation via `just switch` which needs password)
 - `nh clean` - Enhanced garbage collection with better UX
@@ -58,9 +59,6 @@ There is no unit-test suite; validation is layered:
   enforces (`.github/workflows/flake-check.yml`).
 - `pre-commit run --all-files` - the hooks alone, before committing. Statix
   checks the whole tree, so a failure here is often pre-existing, not yours.
-- Kanban self-test - lives in the `herdr-kanban` repo (the `herdr-kanban` flake
-  input) and runs there as part of `nix flake check`. This repo no longer builds
-  the plugin, so that repo's CI is the gate.
 - Post-deploy tests - `modules/home/ai/skills/post-deploy-test/tests/`
   (`run-all.sh` plus numbered checks) verify a deployed NixOS host; see the
   `post-deploy-test` skill.
@@ -214,8 +212,8 @@ modules/
 │   └── auto-update.nix  # Auto-update service
 ├── home/                # User-level configuration (home-manager)
 │   ├── 1password-agent.nix # 1Password SSH agent
-│   ├── omniwm.nix       # OmniWM tiling window manager
-│   ├── ai/              # AI configuration (Claude, Pi, Hermes, Herdr; docs/ai.md)
+│   ├── omniwm/          # OmniWM tiling window manager, bar widgets, watchers
+│   ├── ai/              # AI configuration (Claude, Pi, Hermes; docs/ai.md)
 │   ├── base.nix         # User identity, PATH, session variables
 │   ├── default.nix      # Import list for the modules below
 │   ├── fastfetch.nix    # System info display
@@ -318,7 +316,7 @@ These are the repo's living docs — keep them in sync with the code:
 - `docs/home-assistant.md` — HA layout, integrations, automations, backups link
 - `docs/backups.md` — Restic → R2 backups, schedule, retention, restore, DR
 - `docs/dathomir.md` — OCI Always-Free VPS + `infra/` OpenTofu workflow
-- `docs/ai.md` — AI agents (Claude, Pi, Hermes, Herdr)
+- `docs/ai.md` — AI agents (Claude, Pi, Hermes)
 - `docs/deployment.md` — deploy/rollback/GC + CI (GitHub Actions) reference
 - `docs/secrets.md` — SOPS secrets workflow
 - `scripts/README.md` — helper shell scripts (incl. `ai-selector`)
@@ -330,11 +328,6 @@ These are the repo's living docs — keep them in sync with the code:
 - **Adding/renaming a `just` recipe or script** → note it in the doc that lists commands. New package/homebrew installs belong in the relevant module doc or `darwin.md`/`nixos.md` "Adding Packages" section.
 - **Changing secrets, services, infrastructure, or CI** → update `secrets.md`, the host/module doc, `deployment.md`/`dathomir.md`, and `infra/README.md` as applicable.
 - **New AI agent or skill** → update `docs/ai.md`.
-- **Board behaviour, keys, protocol or config** → the board's docs and code live
-  in the `herdr-kanban` repo (the flake input); change them there. Its protocol
-  block is checked against `PROTOCOL_TEMPLATE` by that repo's `nix flake check`.
-  In this repo, update `docs/ai.md` and the keybindings in `herdr.nix` when the
-  wiring changes.
 - **Backup/restore/retention changes** → update `docs/backups.md`.
 - **Any commit that changes behaviour** → add its `CHANGELOG.md` entry (and cut the CalVer heading when releasing) in the same commit. See [Changelog & Versioning](#changelog--versioning).
 - **Transient plan/design artifacts** → write them to `.pi/plans/`, never `docs/`. See [Plan Artifacts](#plan-artifacts).
@@ -511,6 +504,7 @@ manually (with a `host` input) or by path-filtered pushes. Key lessons:
 - The `zizmor` hook runs with `--offline`. The advisory-DB audits (`known-vulnerable-actions`, `impostor-commit`) need network, and `nix flake check` builds the hook suite in a sandbox without any — without the flag they fail the check rather than being skipped. Online audits are on by default outside the hook: run `zizmor --persona=auditor .` by hand for them (there is no `--online` flag; `--no-online-audits` is the middle ground, and `--gh-token` or `GH_TOKEN` raises the GitHub API limits). `--persona=auditor` also surfaces `undocumented-permissions`, so add a comment to every non-obvious `permissions:` entry.
 - Every `uses:` is pinned to a commit SHA with a trailing `# vN` comment. Keep that comment: Dependabot's github-actions updater rewrites the SHA *and* the comment, and `zizmor` fails on any tag/branch reference (`unpinned-uses`).
 - **`pre-commit run --all-files` only sees git-tracked files.** A brand-new file is invisible to the per-file hooks (shellcheck, shfmt, markdownlint, yamlfmt, gitleaks) until it has been `git add`ed, so `just check` can go green while a new script has never actually been linted. `statix`, `deadnix` and `nixfmt` are the exceptions: those hooks scan the whole tree, which is why a statix finding in a new file does surface. Add new files to the index (and re-run the hooks) before trusting a green suite — a conversion script once shipped without its executable bit, and with a `test -s` permission bug, purely because nothing had ever read it.
+- **A global `core.hooksPath` also runs gitleaks here**, from `modules/home/git.nix`: a dispatcher directory scans staged content on every commit in every repository and then chains to this repo's own `pre-commit`/`prek` hook. So a commit can be blocked by gitleaks even when `prek run` was never invoked, and a hook failure you cannot reproduce locally is worth checking against that dispatcher (`git config --get core.hooksPath`). See [docs/darwin.md → Global git hooks](docs/darwin.md#global-git-hooks).
 
 ## Research Tools
 

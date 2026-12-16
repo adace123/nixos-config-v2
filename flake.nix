@@ -47,7 +47,7 @@
       url = "github:nix-community/nixvim";
     };
 
-    # Prebuilt agent packages still come from llm-agents (Claude Code, Herdr,
+    # Prebuilt agent packages still come from llm-agents (Claude Code,
     # ccusage). OMP uses its official flake, pinned to a release tag below.
     # llm-agents deliberately does not follow our nixpkgs: cache.numtide.com
     # keys store paths by derivation hash, and its CI builds the remaining
@@ -82,17 +82,6 @@
       flake = false;
     };
 
-    # The herdr kanban board plugin. It has its own repo because the Nix
-    # packaging is *about the plugin* — it enumerates the plugin's modules and
-    # asserts nothing ships unimported — so it belongs next to the code it
-    # guards, where that repo's CI can run it. Consumed as a home-manager module
-    # in modules/home/ai/herdr/herdr.nix; this repo keeps the keybindings and
-    # the config with our workspace codes and model names.
-    herdr-kanban = {
-      url = "github:adace123/herdr-kanban";
-      inputs.nixpkgs.follows = "nixpkgs";
-    };
-
     # OmniWM's own flake, not the module home-manager ships. OmniWM rejects any
     # settings.toml that is not its complete schema, and the stock module writes
     # exactly what you hand it — so a partial `programs.omniwm.settings` file is
@@ -100,7 +89,7 @@
     # settings-defaults.toml regenerated from the packaged version, merges
     # hotkeys per id, and fails evaluation on an id OmniWM does not know. It also
     # packages OmniWM itself, so package and defaults template always agree.
-    # Consumed in modules/home/omniwm.nix. nixpkgs follows ours so the lock keeps
+    # Consumed in modules/home/omniwm/settings.nix. nixpkgs follows ours so the lock keeps
     # a single nixpkgs.
     omniwm = {
       url = "github:mst-mkt/omniwm.nix";

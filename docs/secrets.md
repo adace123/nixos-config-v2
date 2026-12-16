@@ -62,6 +62,11 @@ private key and writes each requested secret as a file under `/run/secrets/`
 backup credentials (`secrets/cloudflare.yaml`) are shared by both Pi hosts and
 referenced explicitly via `sopsFile` in `home-assistant/restic.nix`.
 
+On macOS the importing step is the `org.nix-community.home.sops-nix` launchd
+agent, and activation restarts it in place with `launchctl kickstart -k` — see
+[darwin.md → Launch agent fails with `I/O error (code 5)`](darwin.md#launch-agent-fails-with-io-error-code-5)
+for the bootout/bootstrap race that avoids.
+
 ## Post-quantum recipients (2026-12)
 
 `.sops.yaml` encrypts every file to `age1pq...` hybrid recipients. The pinned
@@ -266,10 +271,59 @@ readable from any other recipient (e.g. the admin key) while you migrate.
 
 > **This is why keeping backups is critical.**
 
+## Repository env files
+
+A checked-out repository is the worst place for a secret: every agent session
+started in it inherits whatever direnv exports, and the file is one `cat` away
+from model context. This repo therefore keeps **no `.env` at all**. `.envrc` uses
+`dotenv_if_exists`, so its absence is already the supported state — nothing needs
+to change when the file is not there.
+
+Everything this repo needs belongs in `secrets/<host>.yaml` and reaches the
+process through sops-nix. The two API keys endor uses (`tinyfish-api-key`,
+`opencode-api-key`) work exactly that way: rendered at activation, read from the
+rendered path, never exported from a dotenv file.
+
+If a future project genuinely needs a secret in its environment, the shape is a
+`.env.tpl` of `op://` references injected at runtime — never a plaintext `.env`:
+
+```bash
+# .env.tpl — safe to commit, contains only references
+SOME_TOKEN=op://Development/Some Item/credential
+```
+
+```bash
+op run --env-file=.env.tpl -- <command>   # inject for one command
+op inject -i .env.tpl -o /dev/stdout      # or render to a pipe, never to disk
+```
+
+### Never a service-account token
+
+`OP_SERVICE_ACCOUNT_TOKEN` must not live in a repository `.env`, for two reasons
+beyond "it is a secret on disk":
+
+- **It is not Touch-ID gated.** The 1Password SSH agent and the interactive `op`
+session both require a biometric check; a service-account token does not, so it is
+a standing credential that reaches the vault holding every SOPS identity.
+- **It silently overrides the interactive session.** `op` prefers
+  `OP_SERVICE_ACCOUNT_TOKEN` over the signed-in account, so with it exported every
+  `op` call in that directory runs as the service account. That breaks the two
+  recipes that rely on interactive auth — `just backup-key`
+  (`op document create`) and `just install-sops-key` (`op document get`) — which
+  need the human's own vault access to read and write the SOPS key documents.
+
+Nothing in this repository reads the variable. One was exported from `.env`
+until it was removed; if a service account is still registered in 1Password, it
+should be revoked rather than rotated, since no recipe needs it.
+
 ## Secret Scanning
 
 Pre-commit runs [gitleaks](https://gitleaks.io/) on staged changes, catching
-plaintext credentials before they land in git history. If gitleaks flags a line
+plaintext credentials before they land in git history. This repository is not the
+only place it runs: `core.hooksPath` in `modules/home/git.nix` points at a
+set of dispatchers that scan **every** repository the user commits in, then hand
+off to whatever hook that repository installed for itself. See
+[docs/darwin.md → Global git hooks](darwin.md#global-git-hooks). If gitleaks flags a line
 that is not actually a secret, bypass once with `git commit --no-verify` after
 double-checking.
 
@@ -279,9 +333,9 @@ double-checking.
 |------|------|---------|
 | `endor.yaml` | `tinyfish-api-key`, `opencode-api-key` | Pi/hermes AI agents (home-manager) |
 | `coruscant.yaml` / `threepio.yaml` | `ts-auth-key`, `cloudflare-api-key`, `home-assistant-external-domain`, `beszel-domain`, `alexa-notify-me-api-key`, `oidc-client-id`, `oidc-discovery-url` (+ `beszel-token`, `beszel-key` on coruscant only) | Tailscale auth, Caddy DNS-01, HA vhost, Alexa, Pocket ID OIDC login for HA. `beszel-domain` is now served from dathomir's file; the copy here is left over from when coruscant ran the hub. coruscant's agent reports to the dathomir hub with the universal token and the hub SSH public key |
-| `dathomir.yaml` | `beszel-domain`, `pocket-id-domain`, `gatus-domain`, `wiki-domain`, `audiobookshelf-domain`, `wiki-git-remote`, `wiki-deploy-key`, `ntfy-topic`, `healthchecks-ping-url`, `cloudflare-api-key`, `pocket-id-encryption-key`, `beszel-token`, `beszel-key` (+ the Tailscale key still comes from `/etc/nixos/tailscale-authkey`, seeded during the conversion) | Caddy DNS-01 for the hub, Pocket ID, Gatus, the wiki and Audiobookshelf, the wiki's vhost name and private notes-repo URL, the wiki's write deploy key, the ntfy.sh alert topic, the Healthchecks.io heartbeat URL, the passing-key provider's encryption key, the agents' universal token, and the hub SSH public key the agents verify challenges with |
+| `dathomir.yaml` | `beszel-domain`, `pocket-id-domain`, `gatus-domain`, `wiki-domain`, `audiobookshelf-domain`, `t3-domain`, `gh-token`, `wiki-git-remote`, `wiki-deploy-key`, `ntfy-topic`, `healthchecks-ping-url`, `cloudflare-api-key`, `pocket-id-encryption-key`, `beszel-token`, `beszel-key` (+ the Tailscale key still comes from `/etc/nixos/tailscale-authkey`, seeded during the conversion) | Caddy DNS-01 for the hub, Pocket ID, Gatus, the wiki, Audiobookshelf and T3 Code, a fine-grained GitHub token for the T3 host's agents, the wiki's vhost name and private notes-repo URL, the wiki's write deploy key, the ntfy.sh alert topic, the Healthchecks.io heartbeat URL, the passing-key provider's encryption key, the agents' universal token, and the hub SSH public key the agents verify challenges with |
 | `cloudflare.yaml` | R2 endpoint/keys/bucket, `restic-password` | Restic backups (`home-assistant/restic.nix`) |
-| `oci.yaml` | OCI + OpenTofu state credentials, `cloudflare-api-token`, `cloudflare-zone-id`, `home-assistant-domain`, `beszel-domain`, `pocket-id-domain`, `gatus-domain`, `wiki-domain`, `audiobookshelf-domain` | CI deploy workflow and the `infra/` DNS records (`TF_VAR_*` via `infra/tofu-env.sh`) |
+| `oci.yaml` | OCI + OpenTofu state credentials, `cloudflare-api-token`, `cloudflare-zone-id`, `home-assistant-domain`, `beszel-domain`, `pocket-id-domain`, `gatus-domain`, `wiki-domain`, `audiobookshelf-domain`, `t3-domain` | CI deploy workflow and the `infra/` DNS records (`TF_VAR_*` via `infra/tofu-env.sh`) |
 
 ## Reference
 

@@ -111,18 +111,6 @@ in
       recursive = true;
     };
 
-    # The board's judgement layer: when to note vs move vs block vs file a card,
-    # which is the part the dispatch protocol (a prompt, so every line costs)
-    # does not carry. The verbs stay in `herdr-kanban help`, which the skill
-    # points at rather than quoting — a third copy of the protocol block would
-    # be a third thing to drift. Global scope is deliberate: the board is
-    # machine-wide across workspaces, so a dispatched agent is not the only one
-    # that needs to find it. See adace123/herdr-kanban.
-    ".pi/agent/skills/herdr-kanban" = {
-      source = ./skills/herdr-kanban;
-      recursive = true;
-    };
-
     # Deterministic post-deploy checks for the NixOS hosts (HA logs, Caddy, HA
     # container, Beszel). Written for the OpenCode CLI under .opencode/skills/
     # and moved here when that CLI was dropped — the scripts resolve their own
@@ -142,6 +130,13 @@ in
     # on both paths and makes extension side-calls work. See the file header and
     # docs/ai.md.
     ".pi/agent/extensions/opencode-session.ts".source = ./pi-extensions/opencode-session.ts;
+
+    # Pi's answer to Claude Code's `permissions.deny`: Pi has no built-in path
+    # deny-list, but the `tool_call` extension hook can block one. It carries the
+    # same pattern set as the Claude deny list and PreToolUse hook below — see
+    # the file header. Pi's own docs are blunt about why this is a speed bump and
+    # not a boundary (docs/security.md): review the rule set with that in mind.
+    ".pi/agent/extensions/secret-guard.ts".source = ./pi-extensions/secret-guard.ts;
 
     ".config/rpiv-advisor/advisor.json".text = builtins.toJSON {
       modelKey = "opencode-go/glm-5.3-flash";

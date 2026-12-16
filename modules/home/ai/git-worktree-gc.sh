@@ -6,7 +6,7 @@
 # directly under each root and removes a linked worktree when ALL of these hold:
 #
 #   - it lives under one of the roots (worktrees owned by other tools, such as
-#     ~/.herdr/worktrees or /tmp checkouts, are left alone)
+#     ~/.t3/worktrees, ~/.ao/data/worktrees or /tmp checkouts, are left alone)
 #   - it is on a branch (not detached) and is not locked
 #   - the branch is merged into origin's default branch, or its upstream is
 #     gone (GitLab/GitHub delete the source branch on merge, which also covers

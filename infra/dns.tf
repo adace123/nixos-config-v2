@@ -74,6 +74,20 @@ resource "cloudflare_dns_record" "audiobookshelf" {
 
 # OpenKnowledge, the wiki. Same tailnet-only treatment as the hub, Pocket ID and
 # Gatus: the name resolves publicly, the address is only routable on the tailnet.
+# T3 Code's server on dathomir. Same tailnet-only treatment as the hub: the name
+# resolves publicly but the address is a 100.64/10 Tailscale one, so it is only
+# routable from inside the tailnet. This is what the desktop app and the phone
+# pair through.
+resource "cloudflare_dns_record" "t3" {
+  zone_id = var.cloudflare_zone_id
+  name    = var.t3_domain
+  type    = "A"
+  content = var.dathomir_tailnet_ip
+  ttl     = 1 # automatic
+  proxied = false
+  comment = "T3 Code server on dathomir — Tailscale-only by design (managed by OpenTofu, nixos-config-v2)"
+}
+
 resource "cloudflare_dns_record" "wiki" {
   zone_id = var.cloudflare_zone_id
   name    = var.wiki_domain

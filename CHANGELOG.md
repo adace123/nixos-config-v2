@@ -12,6 +12,17 @@ commit kinds that are exempt, live in
 ### Added
 
 - feat(pi): add the official Command Code provider package
+- feat(t3code): manage T3 Code settings with programs.t3code and the t3-code cask
+- feat(omniwm): show T3 Code threads in the OmniShell bar, fed by its state database
+- feat(dathomir): run a T3 Code server as a remote environment for the desktop app
+- feat(tailscale): grant endor tcp:3773 so it can reach dathomir's T3 Code server
+- feat(dathomir): publish T3 Code at t3.figtreelab.dev through Caddy for phones and the web app
+- feat(dathomir): install pi for T3 Code threads on the host, from the cached llm-agents build
+- feat(dathomir): add nodejs so pi can install its own extensions, and the Command Code provider
+- feat(dathomir): back T3 Code's user data up to R2 with an online SQLite snapshot
+- feat(dathomir): keep T3 worktree cleanup on for the host's own environment
+- feat(dathomir): give the T3 host a git identity and GH_TOKEN from sops, so agents can push
+- feat(home-assistant): alert on weak Ring WiFi signal and Ring comm errors
 - feat(infra): allow Tailscale SSH to cachyos as dale
 - feat(omniwm): bind Control+Option+Shift+R to rescue offscreen windows
 - feat(darwin): run Ollama as a per-user launchd agent, replacing LM Studio
@@ -71,6 +82,7 @@ commit kinds that are exempt, live in
 - feat(home-assistant): record 30s doorbell clips to /media with 7-day purge, no backup
 - feat(home-assistant): bridge NextLock smart lock via hass-ttlock cloud integration
 - feat(home-assistant): add ha-ttlock-ble for local Bluetooth lock control alongside the cloud integration
+- feat(home-assistant): alert when the nightly backup has not succeeded in 26 hours
 - feat(dathomir): deploy OpenKnowledge as wiki.figtreelab.dev, tailnet-only and backed up to R2
 - chore(infra): add the wiki A record through OpenTofu
 - feat(home): install agent-browser from llm-agents
@@ -100,6 +112,7 @@ commit kinds that are exempt, live in
 
 ### Changed
 
+- refactor(herdr): retire Herdr, its kanban/picker plugins, the OmniWM widget and the dathomir core
 - feat(omp): disable the built-in browser and route web work to ego lite or agent-browser
 - refactor(kanban): move the board into its own repo and consume it as a flake input
 - refactor(dathomir): boot an Oracle platform image and convert to NixOS in place
@@ -127,9 +140,12 @@ commit kinds that are exempt, live in
 - chore(flake): bump omp to v19.4.1
 - fix(omp): use display.toolActivity, which replaced hideToolActivity
 - feat(omp): route slow, plan and commit to Muse Ember 1.1
+- refactor(omniwm): split the module by concern, share the watcher plumbing and take OmniWM from the input
 
 ### Fixed
 
+- fix(just): resolve the pre-commit runner instead of trusting PATH
+- fix(home): reload the sops-nix agent with kickstart instead of a bootout/bootstrap race
 - fix(dathomir): create the audiobookshelf media directory under its own group
 - fix(omniwm): show the charging bolt beside the battery percentage inside the cell
 - fix(nixos): stabilise the Pi hosts with an LTS kernel, chrony, a watchdog and no esphome
@@ -145,6 +161,8 @@ commit kinds that are exempt, live in
 - fix(ha): point zigbee2mqtt at 127.0.0.1, because localhost resolves to ::1 here
 - fix(just): verify a deploy against the flake's build, not the host's own profile
 - fix(ha): make the restic jobs wait for the repo lock instead of failing
+- fix(home-assistant): merge the duplicated homeassistant block so the media allowlist survives
+- fix(home-assistant): load UI scripts and scenes, and stop cancelling doorbell recordings
 - fix(beszel): give the hub an APP_URL so alert links do not point at localhost
 - fix(coruscant): advertise the home LAN as a /22, not a /24
 - fix(pi): harden the USB root path and add a storage canary that reboots on write failure
@@ -224,10 +242,15 @@ commit kinds that are exempt, live in
 - fix(omp): replace removed OpenCode Zen free legs in the designer and vision fallback chains
 - fix(caddy): refresh the 2.11.9 vendor hash so clean-checkout deploys build
 - fix(audiobookshelf): pin the fork's server and client npm dependency hashes
+- fix(omniwm): cap the bar's watcher logs and restart the job that owns each
 
 ### Security
 
+- feat(ai): block secret reads and unpinned installers in Claude Code and Pi
+- feat(home): hold package releases back a week across npm, pnpm, bun and uv
+- feat(git): run gitleaks on every commit with a chained global hooksPath
 - security: move SOPS secrets to post-quantum age recipients and run Tailscale 1.106.3 for ML-KEM WireGuard handshakes
+- fix(omniwm): refuse a non-loopback Host or Origin on the bar's loopback bridges
 
 ## [2026.10.07.3] - 2026-10-07
 

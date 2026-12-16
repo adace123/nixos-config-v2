@@ -70,6 +70,12 @@ _: {
       "bruno" # API client
       "codex" # OpenAI Codex CLI
       "codex-app" # OpenAI Codex App
+      # T3 Code (Beta) — self-updating agent harness. Only its settings are
+      # Nix-managed (modules/home/ai/t3code.nix). `brew bundle` has no --adopt
+      # and the app artifact refuses to overwrite, so a machine that installed
+      # the DMG by hand needs one `brew install --cask --adopt t3-code` before
+      # activation, or that activation fails.
+      "t3-code"
       # Kiri — container runtime that speaks the Docker Engine API. Only in its
       # own tap so far (not homebrew-cask yet), hence `trusted`. The cask ships
       # the docker CLI, Compose and buildx inside the app; the app links them

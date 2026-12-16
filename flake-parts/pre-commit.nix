@@ -70,13 +70,6 @@
           pass_filenames = false;
         };
 
-        # The herdr-kanban board's own checks (its `--selftest` and the
-        # protocol-sync comparison) are `nix flake check` outputs in
-        # adace123/herdr-kanban, gated by that repo's CI. They used to be hooks
-        # here, with `files` patterns that could only ever match files in this
-        # repo — so a plugin change made in the plugin repo was never checked by
-        # them anyway.
-
         # Keep the justfile and its imported fragments formatted. `just --fmt`
         # only formats the file named by --justfile, so loop over all of them.
         justfmt = {

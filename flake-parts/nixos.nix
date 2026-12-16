@@ -232,6 +232,11 @@ in
                   # name also lives in secrets/oci.yaml as
                   # `audiobookshelf-domain`, for the DNS record in infra/dns.tf.
                   audiobookshelf-domain = { };
+                  # Public name for T3 Code. Caddy's vhost is rendered from it; the
+                  # desktop app on endor and the phone pair through it. The same name
+                  # also lives in secrets/oci.yaml as `t3-domain`, for the DNS record
+                  # in infra/dns.tf.
+                  t3-domain = { };
                   # Private notes repo URL and its write deploy key. The key must be
                   # readable by the service user, which is what git authenticates
                   # with.
@@ -409,6 +414,13 @@ in
                   ${config.sops.placeholder.audiobookshelf-domain} {
                     reverse_proxy 127.0.0.1:8000
                   }
+
+                  # T3 Code's server, tailnet-only like the rest. It speaks plain
+                  # HTTP and its own client handles the WebSocket upgrade, so no
+                  # special proxy settings; pairing codes gate every device.
+                  ${config.sops.placeholder.t3-domain} {
+                    reverse_proxy 127.0.0.1:3773
+                  }
                 '';
                 owner = "caddy";
                 group = "caddy";
@@ -434,6 +446,7 @@ in
                 config.sops.secrets.gatus-domain.path
                 config.sops.secrets.wiki-domain.path
                 config.sops.secrets.audiobookshelf-domain.path
+                config.sops.secrets.t3-domain.path
                 # A sops template is rewritten on every activation but keeps the same
                 # path, so a change to the template itself is invisible to systemd and
                 # Caddy would go on serving the old config until something else
@@ -492,9 +505,14 @@ in
         ]
         # Dead-man's switch: pings Healthchecks.io so a silent dathomir pages.
         ++ [ ../modules/nixos/dathomir-heartbeat.nix ]
-        # Herdr core on this host: what the Herdr mobile app connects to over
-        # SSH (no bridge, no vhost), plus the harnesses it can show.
-        ++ [ ../modules/nixos/herdr-core.nix ];
+        # T3 Code server: the Mac's desktop app links to this host as a remote
+        # environment and runs agents here.
+        ++ [
+          ../modules/nixos/t3code.nix
+          # Its user data — projects, threads, messages, attachments — is the part
+          # of this host that cannot be recreated, so it goes to R2 like the rest.
+          ../modules/nixos/t3code-restic.nix
+        ];
       };
     };
 }

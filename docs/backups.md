@@ -18,6 +18,7 @@ Each host writes to its **own repository** inside the bucket (`coruscant`,
 | Beszel hub state | dathomir | `/var/lib/private/beszel-hub` | `dathomir` |
 | OpenKnowledge project | dathomir | `/var/lib/open-knowledge` | `dathomir` |
 | Audiobookshelf | dathomir | `/var/lib/audiobookshelf` (`config/`, `metadata/`, media) | `dathomir` |
+| T3 Code user data | dathomir | `/home/nixos/.t3/userdata` (staged, DB snapshotted online) | `dathomir` |
 
 The backup **excludes** `deps`, `logs`, and `tts` (regenerable/cache data)
 under `/var/lib/hass`.
@@ -54,8 +55,15 @@ s3:<cloudflare-endpoint>/<cloudflare-bucket>/dathomir    # beszel hub
 - R2 credentials, bucket name, endpoint, and the `restic-password` live in
   `secrets/cloudflare.yaml` (see [docs/secrets.md](secrets.md)). Every host that
   backs up is listed as an age recipient of that file.
-- Snapshots are tagged `home-assistant`, `beszel-hub`, `open-knowledge` or
-  `audiobookshelf`.
+- Snapshots are tagged `home-assistant`, `beszel-hub`, `open-knowledge`,
+  `audiobookshelf` or `t3code`.
+
+T3 Code is the one job that does **not** stop its service: threads and agent
+runs last hours, so stopping the server loses work rather than saving it. The
+SQLite state is snapshotted with its own `.backup` (safe against a live writer)
+and the rest of `userdata/` is copied as files. Worktrees under
+`~/.t3/worktrees`, caches, the downloaded runtime, and the provider CLIs' own
+state (`~/.pi`, `~/.claude`) are excluded — recreatable, or not this job's.
 
 ## Schedule
 
@@ -87,6 +95,14 @@ Home Assistant briefly stops around 03:30. The beszel hub job does the same to
 only a clean shutdown checkpoints it into a consistent `data.db` — so the hub is
 also briefly unreachable just after 03:45, and no monitoring alerts are delivered in
 that window.
+
+A run that never happens is otherwise silent, so `home-assistant-restic-backup`
+writes `/var/lib/hass/.backup-status` from an `ExecStartPost` step — only after the
+snapshot, the prune, and ring-mqtt's appended backup all succeed. HA exposes it as
+`sensor.ha_backup_last_success`, and
+[`automations/backup-freshness.yaml`](../modules/nixos/home-assistant/automations/backup-freshness.yaml)
+pushes an alert when it is missing or older than 26 hours. Gatus pages when the host
+or HA is down; this catches the host being up while the timer silently did not run.
 
 ## The beszel hub's state (dathomir)
 

@@ -30,7 +30,7 @@ local media = require("../lib/media")
 local MOTION = { response = 0.36, bounce = 0.14 }
 local CONTENT_MOTION = { response = 0.26, bounce = 0.05 }
 
--- The bar is deployed at 28 pt (`--bar-height 28` in omniwm.nix). The compact
+-- The bar is deployed at 28 pt (`--bar-height 28` in widgets.nix). The compact
 -- capsule is a fully rounded pill inset inside the bar, and the hover player
 -- grows down from it. The 2 pt inset is what keeps all four corners of the
 -- shape on screen: a shape flush with the display edge loses its top corners.

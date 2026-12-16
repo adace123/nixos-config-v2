@@ -15,7 +15,10 @@ they only live as long as OmniWM):
   tailscale.state     BackendState, e.g. "Running"
   tailscale.profiles  one "id<TAB>label<TAB>current" line per login profile
 
-Loopback only: the HTTP server binds 127.0.0.1 and never leaves the machine.
+Loopback only: the HTTP server binds 127.0.0.1 and never leaves the machine, and
+it refuses a request whose `Host` or `Origin` is not loopback — a page the browser
+has open can POST to a loopback port, which is what those checks are for. The
+widget sends neither header.
 """
 
 import json
@@ -34,6 +37,8 @@ TAILSCALE = shutil.which("tailscale")
 OMNIWMCTL = shutil.which("omniwmctl")
 
 ROW = re.compile(r"^([0-9a-fA-F]{4,16})\s+(\S+)\s+(\S+)\s*$")
+LOOPBACK = re.compile(r"^(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$")
+SCHEME = re.compile(r"^https?://")
 switch_lock = threading.Lock()
 
 
@@ -109,6 +114,20 @@ def poll():
 
 
 class Handler(BaseHTTPRequestHandler):
+    # socketserver applies `timeout` to the connection, so a client that opens the
+    # socket and then stops talking cannot hold a thread open.
+    timeout = 10
+
+    # A missing `Host` is tolerated — a browser always sends one, so that is not the
+    # rebinding case — while a `Host` naming anything but loopback is refused, and so
+    # is a non-loopback `Origin`.
+    def from_loopback(self):
+        host = (self.headers.get("Host") or "").strip()
+        if host and not LOOPBACK.match(host):
+            return False
+        origin = (self.headers.get("Origin") or "").strip()
+        return not origin or bool(LOOPBACK.match(SCHEME.sub("", origin)))
+
     def log_message(self, fmt, *args):
         print(f"tailscale-profiles: {fmt % args}", file=sys.stderr)
 
@@ -121,12 +140,19 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def do_GET(self):
+        if not self.from_loopback():
+            self.close_connection = True
+            return self.reply(403, {"ok": False, "error": "not_a_loopback_request"})
         if not self.path.startswith("/status"):
             return self.reply(404, {"ok": False, "error": "not_found"})
         rows = profiles()
         self.reply(200, {"ok": True, "state": state(), "profiles": rows})
 
     def do_POST(self):
+        if not self.from_loopback():
+            # The body is left unread, so the connection cannot be reused.
+            self.close_connection = True
+            return self.reply(403, {"ok": False, "error": "not_a_loopback_request"})
         if not self.path.startswith("/switch"):
             return self.reply(404, {"ok": False, "error": "not_found"})
         try:
@@ -163,9 +189,17 @@ def main():
         print("tailscale-profiles: tailscale or omniwmctl missing from PATH", file=sys.stderr)
         return 1
     threading.Thread(target=poll, daemon=True).start()
-    server = ThreadingHTTPServer(("127.0.0.1", PORT), Handler)
+    try:
+        server = ThreadingHTTPServer(("127.0.0.1", PORT), Handler)
+    except OSError as error:
+        # The port is compiled into the widget's URL, so a port that is already taken
+        # is a startup failure rather than something to work around: launchd
+        # restarts this after its ThrottleInterval, and the bar item stays hidden.
+        print(f"tailscale-profiles: cannot bind 127.0.0.1:{PORT}: {error}", file=sys.stderr)
+        return 1
     print(f"tailscale-profiles: bridge on http://127.0.0.1:{PORT}", file=sys.stderr)
     server.serve_forever()
+    return 0
 
 
 if __name__ == "__main__":
