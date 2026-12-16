@@ -141,6 +141,7 @@ commit kinds that are exempt, live in
 - fix(omp): use display.toolActivity, which replaced hideToolActivity
 - feat(omp): route slow, plan and commit to Muse Ember 1.1
 - refactor(omniwm): split the module by concern, share the watcher plumbing and take OmniWM from the input
+- chore(gitignore): ignore local agent, ruff cache and nginx log artifacts
 
 ### Fixed
 

@@ -43,6 +43,7 @@ Temporary Items
 # Python
 __pycache__/
 *.py[cod]
+.ruff_cache/
 
 # Secrets (plaintext/temporary only — encrypted sops files are tracked)
 secrets/*.txt
@@ -60,8 +61,15 @@ secrets/*.decrypted
 # Local development
 .direnv/
 
+# Local nginx logs from ad-hoc test runs
+config/log/
+
 # AI coding tooling artifacts
 .commandcode/
+# Also ignored globally; listed here so a fresh machine sees the same set.
+.pi/tasks/
+.pi/plans/
+.claude/worktrees/
 
 # Target-specific files copied by nixos-anywhere (e.g., sops age key)
 nixos-files/
