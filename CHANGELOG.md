@@ -142,6 +142,7 @@ commit kinds that are exempt, live in
 - feat(omp): route slow, plan and commit to Muse Ember 1.1
 - refactor(omniwm): split the module by concern, share the watcher plumbing and take OmniWM from the input
 - chore(gitignore): ignore local agent, ruff cache and nginx log artifacts
+- chore(flake): make nixvim, omp, hermes-agent and the darwin-x64 pins follow our nixpkgs
 
 ### Fixed
 

@@ -45,6 +45,7 @@
 
     nixvim = {
       url = "github:nix-community/nixvim";
+      inputs.nixpkgs.follows = "nixpkgs";
     };
 
     # Prebuilt agent packages still come from llm-agents (Claude Code,
@@ -68,6 +69,7 @@
     # per-platform hash or its CI covers darwin.
     hermes-agent = {
       url = "github:NousResearch/hermes-agent/44ec783afd1193afb7576d9c01d7fe9d18c87339";
+      inputs.nixpkgs.follows = "nixpkgs";
     };
 
     # Audiobookshelf fork with per-episode cover artwork (advplyr #1573, server
@@ -96,9 +98,13 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
     # Official OMP package and Home Manager module. Pin a release deliberately;
-    # the upstream flake builds from source rather than using llm-agents' cache.
+    # the upstream flake builds from source rather than using llm-agents' cache,
+    # so its nixpkgs can follow ours without losing substitutions.
     omp = {
       url = "github:can1357/oh-my-pi/v19.4.3";
+      inputs.nixpkgs.follows = "nixpkgs";
+      # Only used for its x86_64-darwin package, which this flake never builds.
+      inputs.nixpkgs-darwin-x64.follows = "nixpkgs";
     };
 
     # Pi's current `main` Nix package is not evaluable: its install lock omits
@@ -111,6 +117,8 @@
     pi = {
       url = "github:earendil-works/pi/f9daca3480732d0042b1df3a6e27221f597a620d";
       inputs.nixpkgs.follows = "nixpkgs";
+      # Only used for its x86_64-darwin package, which this flake never builds.
+      inputs.nixpkgs-darwin-x64.follows = "nixpkgs";
     };
 
     # Plain source input (no flake.nix in the repo) — skills are referenced
