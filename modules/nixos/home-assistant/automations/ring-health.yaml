@@ -1,0 +1,104 @@
+# Ring health alerts: WiFi signal and Ring-cloud comm status.
+#
+# sensor.*_wireless is a ring-mqtt diagnostic entity (device_class
+# signal_strength, dBm, value wirelessSignal from Ring's health endpoint). It
+# only exists for devices Ring reports as wireless, so a wired base station
+# simply never fires the numeric-state trigger. -70 dBm is the usual usable
+# cut-off for 2.4 GHz IoT clients; the alert waits 30 minutes because Ring
+# samples device health periodically, not continuously.
+#
+# sensor.*_info is the device's commStatus (ok/error), not HA availability:
+# 'error' means Ring has not heard from the device even though HA still shows
+# its last state. The base station's info entity doubles as the bridge canary —
+# when ring-mqtt or MQTT itself is down, every Ring entity goes unavailable and
+# this is the only trigger that says so.
+#
+# Entity ids come from ring-mqtt discovery; a device renamed in the Ring app and
+# re-enumerated by the bridge changes them, so update the lists below then.
+- id: "ring_wifi_weak"
+  alias: "Ring - Weak WiFi signal"
+  description: "Alert when a Ring device reports a weak WiFi signal for 30 minutes."
+  mode: "single"
+  max_exceeded: silent
+  trigger:
+    - platform: numeric_state
+      entity_id:
+        - sensor.front_door_wireless
+        - sensor.beverly_hills_base_station_wireless
+      below: -70
+      for:
+        minutes: 30
+  action:
+    - action: persistent_notification.create
+      data:
+        notification_id: ring_wifi_weak
+        title: "Ring WiFi signal weak"
+        message: >-
+          {{ trigger.to_state.name }} has reported {{ trigger.to_state.state }} dBm for 30 minutes (cut-off -70 dBm). Move the device or an eero node closer: weak signal shows up first as missed doorbell events, not as a connection error.
+    - action: notify.mobile_app_aaron_cell
+      data:
+        title: "Ring WiFi weak"
+        message: >-
+          {{ trigger.to_state.name }}: {{ trigger.to_state.state }} dBm for 30 minutes.
+        data:
+          tag: "ring-wifi-weak"
+- id: "ring_comm_error"
+  alias: "Ring - Device comm error"
+  description: "Alert when Ring reports that a device has not communicated for 30 minutes."
+  mode: "single"
+  max_exceeded: silent
+  trigger:
+    - platform: state
+      entity_id:
+        - sensor.beverly_hills_alarm_info
+        - sensor.beverly_hills_base_station_info
+        - sensor.beverly_hills_range_extender_info
+        - sensor.front_door_info
+        - sensor.garage_door_info
+        - sensor.living_room_balcony_info
+        - sensor.aaron_balcony_door_info
+        - sensor.dale_balcony_door_info
+        - sensor.roof_door_info
+        - sensor.mailbox_info
+        - sensor.ring_security_system_keypad_info
+      to: "error"
+      for:
+        minutes: 30
+  action:
+    - action: persistent_notification.create
+      data:
+        notification_id: ring_comm_error
+        title: "Ring device not communicating"
+        message: >-
+          {{ trigger.to_state.name }} has been in commStatus error for 30 minutes (last Ring contact {{ trigger.to_state.attributes.lastCommTime | default('unknown') }}). Check its battery and WiFi signal on the Ring dashboard.
+    - action: notify.mobile_app_aaron_cell
+      data:
+        title: "Ring device offline"
+        message: >-
+          {{ trigger.to_state.name }}: no Ring contact for 30 minutes.
+        data:
+          tag: "ring-comm-error"
+- id: "ring_bridge_offline"
+  alias: "Ring - Bridge offline"
+  description: "Alert when ring-mqtt stops publishing and every Ring entity goes unavailable."
+  mode: "single"
+  max_exceeded: silent
+  trigger:
+    - platform: state
+      entity_id: sensor.beverly_hills_base_station_info
+      to: "unavailable"
+      for:
+        minutes: 30
+  action:
+    - action: persistent_notification.create
+      data:
+        notification_id: ring_bridge_offline
+        title: "Ring bridge offline"
+        message: >-
+          sensor.beverly_hills_base_station_info has been unavailable for 30 minutes: ring-mqtt or MQTT is not publishing, so the doorbell and sensors are blind. Check `systemctl status podman-ring-mqtt` and `podman logs ring-mqtt` on coruscant.
+    - action: notify.mobile_app_aaron_cell
+      data:
+        title: "Ring bridge offline"
+        message: "ring-mqtt/MQTT has not published for 30 minutes. Doorbell events are not reaching Home Assistant."
+        data:
+          tag: "ring-bridge-offline"
