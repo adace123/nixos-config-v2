@@ -1,6 +1,7 @@
 {
   config,
   pkgs,
+  lib,
   ...
 }:
 # Back T3 Code's user data up to Cloudflare R2 — same bucket, repository path
@@ -18,91 +19,63 @@
 # which is safe against a live writer, and the rest of `userdata` is copied as
 # plain files. Copying the database file itself would risk pairing it with a
 # mismatched `-wal`.
-{
-  sops.secrets = {
-    cloudflare-access-key-id.sopsFile = ../../secrets/cloudflare.yaml;
-    cloudflare-bucket-name.sopsFile = ../../secrets/cloudflare.yaml;
-    cloudflare-endpoint.sopsFile = ../../secrets/cloudflare.yaml;
-    cloudflare-secret-access-key.sopsFile = ../../secrets/cloudflare.yaml;
-    restic-password.sopsFile = ../../secrets/cloudflare.yaml;
+(import ./restic-backup.nix { inherit config pkgs lib; }).mkRestic {
+  name = "t3code";
+  description = "Back up T3 Code user data to Cloudflare R2 with Restic";
+  repository = "dathomir";
+  tag = "t3code";
+  backupSchedule = "*-*-* 03:30:00";
+  # The live database is only ever copied through SQLite's `.backup`, so the
+  # job needs the sqlite CLI and coreutils/findutils for the file copy — not
+  # just restic.
+  pathPackages = [
+    pkgs.restic
+    pkgs.sqlite
+    pkgs.coreutils
+    pkgs.findutils
+  ];
+  # No weekly `check`: the repository is shared and verified by the other jobs.
+  check = false;
+  backupServiceConfig = {
+    # Staging copy; /var/lib, cleared at the start of every run.
+    StateDirectory = "t3code-backup";
   };
+  backupScript = ''
+    set -euo pipefail
 
-  sops.templates."restic-t3code.env" = {
-    content = ''
-      AWS_ACCESS_KEY_ID=${config.sops.placeholder.cloudflare-access-key-id}
-      AWS_SECRET_ACCESS_KEY=${config.sops.placeholder.cloudflare-secret-access-key}
-      AWS_DEFAULT_REGION=auto
-      RESTIC_REPOSITORY=s3:${config.sops.placeholder.cloudflare-endpoint}/${config.sops.placeholder.cloudflare-bucket-name}/dathomir
-      RESTIC_PASSWORD_FILE=${config.sops.secrets.restic-password.path}
-    '';
-    mode = "0400";
-  };
+    src=/home/nixos/.t3/userdata
+    stage=/var/lib/t3code-backup
 
-  systemd.services.t3code-restic-backup = {
-    description = "Back up T3 Code user data to Cloudflare R2 with Restic";
-    wants = [ "network-online.target" ];
-    after = [ "network-online.target" ];
-    path = [
-      pkgs.restic
-      pkgs.sqlite
-      pkgs.coreutils
-      pkgs.findutils
-    ];
-    serviceConfig = {
-      Type = "oneshot";
-      User = "root";
-      EnvironmentFile = config.sops.templates."restic-t3code.env".path;
-      CacheDirectory = "restic-t3code";
-      # Staging copy; /var/lib, cleared at the start of every run.
-      StateDirectory = "t3code-backup";
-    };
-    script = ''
-      set -euo pipefail
+    if [ ! -d "$src" ]; then
+      echo "no $src yet; nothing to back up"
+      exit 0
+    fi
 
-      src=/home/nixos/.t3/userdata
-      stage=/var/lib/t3code-backup
+    rm -rf "$stage"
+    mkdir -p "$stage"
 
-      if [ ! -d "$src" ]; then
-        echo "no $src yet; nothing to back up"
-        exit 0
-      fi
+    # Everything except the live database and its sidecars, which are handled
+    # below: a plain copy of the three can catch them mid-checkpoint.
+    (
+      cd "$src"
+      find . -mindepth 1 -maxdepth 1 ! -name 'statev2.sqlite*' -exec cp -a {} "$stage/" \;
+    )
 
-      rm -rf "$stage"
-      mkdir -p "$stage"
+    # Consistent snapshot through SQLite itself; the server keeps writing.
+    sqlite3 -readonly "$src/statev2.sqlite" ".backup '$stage/statev2.sqlite'"
 
-      # Everything except the live database and its sidecars, which are handled
-      # below: a plain copy of the three can catch them mid-checkpoint.
-      (
-        cd "$src"
-        find . -mindepth 1 -maxdepth 1 ! -name 'statev2.sqlite*' -exec cp -a {} "$stage/" \;
-      )
+    if ! restic -o s3.bucket-lookup=path cat config >/dev/null 2>&1; then
+      restic -o s3.bucket-lookup=path init
+    fi
 
-      # Consistent snapshot through SQLite itself; the server keeps writing.
-      sqlite3 -readonly "$src/statev2.sqlite" ".backup '$stage/statev2.sqlite'"
+    restic -o s3.bucket-lookup=path --retry-lock 10m backup "$stage" \
+      --tag t3code
 
-      if ! restic -o s3.bucket-lookup=path cat config >/dev/null 2>&1; then
-        restic -o s3.bucket-lookup=path init
-      fi
-
-      restic -o s3.bucket-lookup=path --retry-lock 10m backup "$stage" \
-        --tag t3code
-
-      restic -o s3.bucket-lookup=path --retry-lock 10m forget \
-        --tag t3code \
-        --keep-daily 14 \
-        --keep-weekly 8 \
-        --keep-monthly 6 \
-        --prune
-    '';
-  };
-
-  systemd.timers.t3code-restic-backup = {
-    wantedBy = [ "timers.target" ];
-    timerConfig = {
-      # Off the other jobs' windows (03:30), and the locks outlast an overlap.
-      OnCalendar = "*-*-* 03:30:00";
-      Persistent = true;
-      RandomizedDelaySec = "15m";
-    };
-  };
+    restic -o s3.bucket-lookup=path --retry-lock 10m forget \
+      --tag t3code \
+      --keep-daily 14 \
+      --keep-weekly 8 \
+      --keep-monthly 6 \
+      --prune
+  '';
 }

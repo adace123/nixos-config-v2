@@ -143,6 +143,7 @@ commit kinds that are exempt, live in
 - refactor(omniwm): split the module by concern, share the watcher plumbing and take OmniWM from the input
 - chore(gitignore): ignore local agent, ruff cache and nginx log artifacts
 - chore(flake): make nixvim, omp, hermes-agent and the darwin-x64 pins follow our nixpkgs
+- refactor(nixos): share the restic to R2 job scaffolding in restic-backup.nix
 
 ### Fixed
 

@@ -18,6 +18,7 @@ modules/nixos/                       # host-specific modules
     restic.nix                       # Restic → R2 backups (see docs/backups.md)
     configuration.yaml               # Home Assistant base configuration template
   caddy.nix                          # Caddy reverse proxy (Cloudflare DNS)
+  restic-backup.nix                  # factory for the Restic → R2 jobs (see docs/backups.md)
   podman.nix                         # Podman engine + remote socket for the Mac
   beszel-agent.nix                   # Beszel monitoring agent (hub lives on dathomir)
   ssd.nix                            # Disko SSD partition layout + boot config

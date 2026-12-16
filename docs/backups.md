@@ -3,9 +3,11 @@
 Home Assistant on `coruscant` and the beszel hub's state on `dathomir` are backed
 up automatically with [Restic](https://restic.net/) to a private S3-compatible
 [Cloudflare R2](https://www.cloudflare.com/products/r2/) bucket. The backup is
-declarative — `modules/nixos/home-assistant/restic.nix` on the Pi hosts and
-`modules/nixos/beszel-hub-restic.nix` on dathomir — and requires no manual action
-in steady state.
+declarative — one small module per job (`modules/nixos/home-assistant/restic.nix`
+on `coruscant`, `modules/nixos/beszel-hub-restic.nix` and friends on `dathomir`)
+over a shared factory, `modules/nixos/restic-backup.nix` — and requires no manual
+action in steady state. A new job is its data (paths, the unit to stop, its
+schedule) passed to `mkRestic`, not another copy of the scaffolding.
 
 Each host writes to its **own repository** inside the bucket (`coruscant`,
 `dathomir`), so one never prunes the other's snapshots.
@@ -67,8 +69,9 @@ state (`~/.pi`, `~/.claude`) are excluded — recreatable, or not this job's.
 
 ## Schedule
 
-Defined in `modules/nixos/home-assistant/restic.nix` (Home Assistant) and
-`modules/nixos/beszel-hub-restic.nix` (beszel hub):
+Defined per job in `modules/nixos/home-assistant/restic.nix` (Home Assistant) and
+the `modules/nixos/*-restic.nix` modules on dathomir, rendered through
+`modules/nixos/restic-backup.nix`:
 
 | Job | When | Command |
 |-----|------|---------|
@@ -199,6 +202,7 @@ up your age key is part of making the backups restorable in a crisis — see
 just backup-key
 ```
 
-The R2 bucket also stores the OpenTofu remote state (`infra/terraform.tfstate`)
+The R2 bucket also stores the OpenTofu remote state (bucket key
+`infra/terraform.tfstate`)
 — see [docs/dathomir.md](dathomir.md). Destroying the bucket would lose both the
 backup history and the VPS state; treat it as a production resource.
