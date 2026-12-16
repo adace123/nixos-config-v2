@@ -1,0 +1,34 @@
+- id: "ha_backup_stale"
+  alias: "Home Assistant backup freshness"
+  description: "Alert when the nightly restic backup has not recorded a success in 26 hours. The marker is written by home-assistant-restic-backup only after the snapshot and prune succeed, so a failed or skipped run pages. Host death is already covered by Gatus."
+  mode: "single"
+  max_exceeded: silent
+  trigger:
+    - platform: time
+      at: "10:00:00"
+    - platform: homeassistant
+      event: start
+  action:
+    # 26 hours = the 03:30 slot plus a two-hour margin for the randomized delay
+    # and a slow upload. A missing marker means no success was ever recorded.
+    # Keep the Jinja on one line: yamlfmt is not idempotent on multi-line
+    # {% if %} blocks and injects blank lines into them on every run.
+    - if:
+        - condition: template
+          value_template: "{{ states('sensor.ha_backup_last_success') in ['unknown', 'unavailable'] or (as_timestamp(now()) - as_timestamp(states('sensor.ha_backup_last_success'))) > 93600 }}"
+      then:
+        - action: persistent_notification.create
+          data:
+            notification_id: ha_backup_stale
+            title: "Home Assistant backup stale"
+            message: "{% set ts = states('sensor.ha_backup_last_success') %}{% if ts in ['unknown', 'unavailable'] %}No successful backup is recorded (marker missing or unreadable).{% else %}Last successful backup {{ relative_time(as_datetime(ts)) }} ago ({{ ts }}).{% endif %} Check journalctl -u home-assistant-restic-backup on coruscant."
+        - action: notify.mobile_app_aaron_cell
+          data:
+            title: "HA backup stale"
+            message: "{% set ts = states('sensor.ha_backup_last_success') %}{% if ts in ['unknown', 'unavailable'] %}No successful backup is recorded.{% else %}Last success {{ relative_time(as_datetime(ts)) }} ago.{% endif %} Check the restic job on coruscant."
+            data:
+              tag: "ha-backup-stale"
+      else:
+        - action: persistent_notification.dismiss
+          data:
+            notification_id: ha_backup_stale
