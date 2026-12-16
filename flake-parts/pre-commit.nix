@@ -77,6 +77,17 @@
         # repo — so a plugin change made in the plugin repo was never checked by
         # them anyway.
 
+        # Keep the justfile and its imported fragments formatted. `just --fmt`
+        # only formats the file named by --justfile, so loop over all of them.
+        justfmt = {
+          enable = true;
+          name = "justfmt";
+          description = "Check justfile formatting";
+          entry = "${pkgs.bash}/bin/bash -c 'for f in justfile just/*.just; do ${pkgs.just}/bin/just --fmt --check --justfile \"$f\" || exit 1; done'";
+          files = "^(justfile|just/.*\\.just)$";
+          pass_filenames = false;
+        };
+
         # Check for merge conflicts
         check-merge-conflicts.enable = true;
 
