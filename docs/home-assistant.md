@@ -544,7 +544,8 @@ SQLite at `/var/lib/hass/home-assistant_v2.db`, with `auto_purge` and
   file keeps its size until a repack rewrites it. A repack needs free space
   roughly equal to the database, and it pauses recorder writes while it runs, so
   expect a short gap around it on the Pi.
-- `car_scripts/car_rate.py` reads this database directly and averages over
+- `modules/nixos/home-assistant/car_scripts/car_rate.py` reads this database
+  directly and averages over
   `WINDOW_DAYS`. That constant must stay at or below `purge_keep_days`, because a
   window longer than retention silently averages a shorter span instead of
   failing.

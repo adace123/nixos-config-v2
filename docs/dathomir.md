@@ -123,7 +123,7 @@ The `infra/` directory is a self-contained OpenTofu workspace:
 ### Remote state (Cloudflare R2)
 
 Terraform/OpenTofu state is stored remotely in the same R2 bucket as the Restic
-backups (subkey `infra/terraform.tfstate`). Initialize once with:
+backups (bucket key `infra/terraform.tfstate`). Initialize once with:
 
 ```bash
 just -f infra/justfile init
