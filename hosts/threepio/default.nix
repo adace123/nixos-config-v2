@@ -1,5 +1,5 @@
 {
   hostName = "threepio";
   system = "aarch64-linux";
-  sshPublicKeys = import ../rpi-keys.nix;
+  sshPublicKeys = import ../ssh-keys.nix;
 }

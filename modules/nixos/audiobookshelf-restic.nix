@@ -35,6 +35,7 @@
   tag = "audiobookshelf";
   backupSchedule = "*-*-* 04:30:00";
   checkSchedule = "Sun *-*-* 06:30:00";
+  stampFile = "/var/lib/restic-status/audiobookshelf";
   backupScript = ''
     set -euo pipefail
 

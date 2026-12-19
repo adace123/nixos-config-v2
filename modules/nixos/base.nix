@@ -41,4 +41,11 @@
     authKeyFile = config.sops.secrets.ts-auth-key.path;
     extraUpFlags = [ "--ssh" ];
   };
+
+  figtreelab.caddy.vhosts = [
+    {
+      domainSecret = "home-assistant-external-domain";
+      upstream = "127.0.0.1:8123";
+    }
+  ];
 }

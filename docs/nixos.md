@@ -11,14 +11,16 @@ The NixOS configuration lives under:
 hosts/coruscant/default.nix          # host identity (hostname, system)
 flake-parts/nixos.nix                # NixOS output wiring from host metadata
 modules/nixos/                       # host-specific modules
-  common.nix                         # shared NixOS settings (SOPS, Tailscale)
-  base.nix                           # hostname, SOPS, Tailscale auth
+  server-common.nix                  # host-agnostic server defaults (SSH, Nix, Tailscale, journald, zram)
+  common.nix                         # shared Pi settings (imports server-common.nix, chrony, Avahi)
+  base.nix                           # hostname, SOPS, Tailscale auth, HA Caddy vhost
   home-assistant/                    # HA container + MQTT + Zigbee2MQTT + ESPHome
     default.nix                      # HA container, Mosquitto, Zigbee2MQTT, ESPHome
     restic.nix                       # Restic → R2 backups (see docs/backups.md)
     configuration.yaml               # Home Assistant base configuration template
-  caddy.nix                          # Caddy reverse proxy (Cloudflare DNS)
+  caddy.nix                          # parameterized Caddy reverse proxy (Cloudflare DNS)
   restic-backup.nix                  # factory for the Restic → R2 jobs (see docs/backups.md)
+  dathomir-backup-freshness.nix      # daily 26h freshness check for dathomir restic jobs
   podman.nix                         # Podman engine + remote socket for the Mac
   beszel-agent.nix                   # Beszel monitoring agent (hub lives on dathomir)
   ssd.nix                            # Disko SSD partition layout + boot config
@@ -210,7 +212,7 @@ uniq -c | sort -rn | head` narrows down before the cap hides the evidence.
 1. Build and flash the minimal installer SD image (see below).
 2. Boot the Pi from the SD card; wait until it is reachable on the network.
    The installer image has **no password login**: root SSH accepts only the
-   keys in `hosts/rpi-keys.nix`, so the machine running `just nixos-init` needs
+   keys in `hosts/ssh-keys.nix`, so the machine running `just nixos-init` needs
    one of those private keys in its SSH agent (set `NIXOS_INIT_KEY` to name an
    identity file explicitly).
 3. Prepare the age key so secrets can be decrypted on the target:
@@ -339,13 +341,11 @@ local WiZ discovery described in [home-assistant.md](home-assistant.md).
 
 ## Tailscale Setup
 
-The NixOS hosts run Tailscale **1.106.3** from `nix-tailscale.nix` (the pinned
-nixpkgs still ships 1.104.x). 1.106.3 is the first release whose WireGuard
-handshakes include the ML-KEM-768 hybrid post-quantum KEM (peer capability 152,
+The NixOS hosts use Tailscale directly from `nixpkgs` (1.106.4+, which includes
+the ML-KEM-768 hybrid post-quantum WireGuard KEM, peer capability 152,
 negotiated automatically per peer). Both ends must be ≥1.106.3; the macOS App
 Store build is still 1.104.7 and mobile clients update independently, so a
-server-only upgrade gives PQ tunnels only between upgraded pairs. Delete the
-override once the pinned nixpkgs reaches 1.106.3.
+server-only upgrade gives PQ tunnels only between upgraded pairs.
 
 Tailscale is enabled and uses a pre-auth key stored as a SOPS secret
 (`ts-auth-key`). On first boot it will authenticate automatically if the key is

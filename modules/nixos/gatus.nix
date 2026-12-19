@@ -104,8 +104,19 @@
           alerts = [ { type = "ntfy"; } ];
         }
         {
+          name = "t3code";
+          # T3 Code server on loopback; accept any non-5xx response so an auth
+          # redirect or login gate does not false-alarm.
+          url = "http://127.0.0.1:3773/";
+          interval = "60s";
+          conditions = [
+            "[STATUS] < 500"
+          ];
+          alerts = [ { type = "ntfy"; } ];
+        }
+        {
           name = "status-cert";
-          url = "tls://status.figtreelab.dev:443";
+          url = "tls://\${GATUS_DOMAIN}:443";
           interval = "30m";
           client.timeout = "10s";
           conditions = [
@@ -116,7 +127,51 @@
         }
         {
           name = "monitoring-cert";
-          url = "tls://monitoring.figtreelab.dev:443";
+          url = "tls://\${BESZEL_DOMAIN}:443";
+          interval = "30m";
+          client.timeout = "10s";
+          conditions = [
+            "[CONNECTED] == true"
+            "[CERTIFICATE_EXPIRATION] > 720h"
+          ];
+          alerts = [ { type = "ntfy"; } ];
+        }
+        {
+          name = "pocket-id-cert";
+          url = "tls://\${POCKET_ID_DOMAIN}:443";
+          interval = "30m";
+          client.timeout = "10s";
+          conditions = [
+            "[CONNECTED] == true"
+            "[CERTIFICATE_EXPIRATION] > 720h"
+          ];
+          alerts = [ { type = "ntfy"; } ];
+        }
+        {
+          name = "wiki-cert";
+          url = "tls://\${WIKI_DOMAIN}:443";
+          interval = "30m";
+          client.timeout = "10s";
+          conditions = [
+            "[CONNECTED] == true"
+            "[CERTIFICATE_EXPIRATION] > 720h"
+          ];
+          alerts = [ { type = "ntfy"; } ];
+        }
+        {
+          name = "audiobookshelf-cert";
+          url = "tls://\${AUDIOBOOKSHELF_DOMAIN}:443";
+          interval = "30m";
+          client.timeout = "10s";
+          conditions = [
+            "[CONNECTED] == true"
+            "[CERTIFICATE_EXPIRATION] > 720h"
+          ];
+          alerts = [ { type = "ntfy"; } ];
+        }
+        {
+          name = "t3code-cert";
+          url = "tls://\${T3_DOMAIN}:443";
           interval = "30m";
           client.timeout = "10s";
           conditions = [
@@ -132,11 +187,17 @@
   # sqlite path above always exists. The module sets StateDirectory already;
   # this only ensures the DB survives service restarts (it does — state dir,
   # not RuntimeDir) and names the backup source for gatus-restic.nix.
-  # Topic is the password for the hosted ntfy.sh topic: unguessable, sops-held,
-  # interpolated here rather than in `settings` (world-readable store path).
+  # Secrets are sops-held and interpolated via env vars rather than literal in
+  # `settings` (world-readable store path).
   sops.templates."gatus.env" = {
     content = ''
       NTFY_TOPIC=${config.sops.placeholder.ntfy-topic}
+      GATUS_DOMAIN=${config.sops.placeholder.gatus-domain}
+      BESZEL_DOMAIN=${config.sops.placeholder.beszel-domain}
+      POCKET_ID_DOMAIN=${config.sops.placeholder.pocket-id-domain}
+      WIKI_DOMAIN=${config.sops.placeholder.wiki-domain}
+      AUDIOBOOKSHELF_DOMAIN=${config.sops.placeholder.audiobookshelf-domain}
+      T3_DOMAIN=${config.sops.placeholder.t3-domain}
     '';
     mode = "0400";
   };

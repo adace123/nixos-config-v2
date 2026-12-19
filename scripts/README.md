@@ -12,6 +12,7 @@ This directory contains utility scripts for the Nix configuration.
 - `setup-yubikey-sudo.sh` - Configure YubiKey for sudo authentication
 - `yubikey-sudo-shim.sh` - Notify when sudo auth is required (used by `just switch`; only installed when the laptop lid is closed)
 - `omp-fix.sh` - Hand a failed build or activation log to `omp`: interactive repair with a terminal (`just switch`), read-only diagnosis headless (`--diagnose`, daily auto-update agent); `OMP_FIX=0` skips
+- `install-brew.sh` - Pinned, SHA-256-verified Homebrew installer shared by `bootstrap.sh` and `just install-brew`
 - `check-for-updates.sh` - Report whether `origin/main` has a `flake.lock` bump and fast-forward only that (`just check-updates`); non-lockfile changes are reported and left alone
 - `check-npm-cache.sh` - Report stale npm metadata that breaks `npm install
   <pkg>@latest` and `pi update --extensions` (`just npm-cache-check`)

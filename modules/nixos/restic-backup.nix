@@ -88,6 +88,9 @@ let
         pkgs.systemd
       ],
       checkPathPackages ? [ pkgs.restic ],
+      # Optional file updated with the UTC completion timestamp on success, for
+      # external freshness checks.
+      stampFile ? null,
       backupServiceConfig ? { },
     }:
     let
@@ -130,6 +133,13 @@ let
         CacheDirectory = "restic-${name}";
       };
 
+      stampServiceConfig = lib.optionalAttrs (stampFile != null) {
+        ExecStartPost = pkgs.writeShellScript "${name}-backup-stamp" ''
+          ${pkgs.coreutils}/bin/mkdir -p "${dirOf stampFile}"
+          ${pkgs.coreutils}/bin/date -u +%s > "${stampFile}"
+        '';
+      };
+
       serviceScript = if backupScript == null then defaultScript else backupScript;
     in
     {
@@ -155,7 +165,7 @@ let
             wants = [ "network-online.target" ] ++ wants;
             after = [ "network-online.target" ] ++ after;
             path = pathPackages;
-            serviceConfig = baseServiceConfig // backupServiceConfig;
+            serviceConfig = baseServiceConfig // stampServiceConfig // backupServiceConfig;
             script = serviceScript;
           };
         }

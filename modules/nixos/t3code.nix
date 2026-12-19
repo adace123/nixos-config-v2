@@ -92,11 +92,16 @@ in
   # merged in on every activation rather than owning the file. Turn them off in
   # the GUI and the next switch sets them again: the declaration wins.
   system.activationScripts.t3codeWorktreeCleanup = ''
+    install -d -o nixos -g users -m 700 /home/nixos/.t3/userdata
     ${pkgs.nodejs}/bin/node -e '
       const fs = require("fs");
       const file = "/home/nixos/.t3/userdata/settings.json";
       let settings = {};
-      try { settings = JSON.parse(fs.readFileSync(file, "utf8")); } catch (error) {}
+      try {
+        settings = JSON.parse(fs.readFileSync(file, "utf8"));
+      } catch (error) {
+        if (error.code !== "ENOENT") throw error;
+      }
       settings.storageCleanup = {
         ...(settings.storageCleanup || {}),
         worktreeOnMerge: true,
@@ -115,7 +120,11 @@ in
   #
   # The rendered file is also readable by `nixos`, so an SSH session gets the same
   # thing with `set -a; . /run/secrets-rendered/t3code-env; set +a`.
-  sops.secrets.gh-token = { };
+  # Rotating the token triggers a restart via sops-nix's `restartUnits` so the
+  # service picks up the new rendered EnvironmentFile automatically.
+  sops.secrets.gh-token = {
+    restartUnits = [ "t3code.service" ];
+  };
 
   sops.templates."t3code-env" = {
     content = ''
@@ -126,9 +135,6 @@ in
     mode = "0400";
   };
 
-  # Rotating the token rewrites the rendered file in place, which systemd does
-  # not notice on its own: `systemctl restart t3code` after changing `gh-token` in
-  # sops, or the agents keep the old one until the next switch.
   systemd.services.t3code = {
     description = "T3 Code server (remote environment for the desktop app)";
     wantedBy = [ "multi-user.target" ];

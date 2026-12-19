@@ -51,27 +51,10 @@ jobs:
       # runs the whole pre-commit hook suite over the tree.
       - name: Check Nix flake (Linux)
         run: nix flake check
-  # Eval-only smoke of the darwin configuration. A full `nix flake check` here
-  # would re-evaluate every system and burn macOS runner minutes; the real build
-  # is the separate `darwin-build` job below.
-  darwin-check:
-    runs-on: macos-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-      - name: Install Nix
-        uses: DeterminateSystems/nix-installer-action@3138316df39ed29be04236d7ffc686fa525866aa # v23
-        with:
-          flakehub: false
-      - name: Evaluate darwin configuration (endor)
-        run: |
-          nix eval .#darwinConfigurations.endor.config.system.build.toplevel.drvPath \
-            --accept-flake-config
-  # `darwin-check` only evaluates the top-level derivation. That catches option
-  # and type errors, but not the failure class a flake input bump actually
-  # produces: a package that no longer builds, or an activation script that
-  # breaks. Realising the system output is the only thing that catches it.
+  # Realise the darwin configuration (endor). This catches option/type errors,
+  # broken package builds, and activation-script failures in a single macOS
+  # runner allocation (a separate eval-only job would duplicate Nix setup and
+  # re-evaluate everything).
   #
   # This is a required check in the `Main` ruleset: measured at ~15 minutes cold
   # on a public repo, where macOS runner minutes are free. Repository admins

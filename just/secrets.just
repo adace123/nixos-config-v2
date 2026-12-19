@@ -101,20 +101,24 @@ install-sops-key HOST TARGET:
         echo "ERROR: TARGET required, e.g. root@coruscant.local"
         exit 1
     fi
+    umask 077
+    KEYTMP=""
+    cleanup() { [ -n "$KEYTMP" ] && rm -f "$KEYTMP"; }
+    trap cleanup EXIT
     if command -v op >/dev/null 2>&1 \
-        && op document get "sops-nix age key - {{ HOST }} (PQ)" --out /tmp/sops-host-key.$$ 2>/dev/null \
-        && [ -s /tmp/sops-host-key.$$ ]; then
-        KEYFILE=/tmp/sops-host-key.$$
-        trap 'rm -f /tmp/sops-host-key.$$' EXIT
+        && KEYTMP="$(mktemp -t sops-host-key.XXXXXX)" \
+        && op document get "sops-nix age key - {{ HOST }} (PQ)" --out "$KEYTMP" 2>/dev/null \
+        && [ -s "$KEYTMP" ]; then
+        KEYFILE="$KEYTMP"
         echo "Using PQ key from 1Password"
     elif [ -f "$HOME/.config/sops/age/pq/{{ HOST }}.txt" ]; then
         KEYFILE="$HOME/.config/sops/age/pq/{{ HOST }}.txt"
         echo "Using local PQ key file ($KEYFILE)"
     elif command -v op >/dev/null 2>&1 \
-        && op document get "sops-nix age key - {{ HOST }}" --out /tmp/sops-host-key.$$ 2>/dev/null \
-        && [ -s /tmp/sops-host-key.$$ ]; then
-        KEYFILE=/tmp/sops-host-key.$$
-        trap 'rm -f /tmp/sops-host-key.$$' EXIT
+        && { [ -n "$KEYTMP" ] || KEYTMP="$(mktemp -t sops-host-key.XXXXXX)"; } \
+        && op document get "sops-nix age key - {{ HOST }}" --out "$KEYTMP" 2>/dev/null \
+        && [ -s "$KEYTMP" ]; then
+        KEYFILE="$KEYTMP"
         echo "Using legacy key from 1Password"
     elif [ -f "$HOME/.config/sops/age/host-keys/{{ HOST }}.txt" ]; then
         KEYFILE="$HOME/.config/sops/age/host-keys/{{ HOST }}.txt"

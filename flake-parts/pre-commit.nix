@@ -66,7 +66,7 @@
           name = "check-nix-caches-sync";
           description = "Verify flake.nix nixConfig matches nix-caches.nix";
           entry = "${pkgs.bash}/bin/bash ${../scripts/check-nix-caches-sync.sh}";
-          files = "^(flake\.nix|nix-caches\.nix)$";
+          files = "^(flake\\.nix|nix-caches\\.nix)$";
           pass_filenames = false;
         };
 

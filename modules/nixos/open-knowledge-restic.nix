@@ -25,4 +25,5 @@
   stopUnit = "open-knowledge.service";
   backupSchedule = "*-*-* 04:15:00";
   checkSchedule = "Sun *-*-* 06:00:00";
+  stampFile = "/var/lib/restic-status/open-knowledge";
 }

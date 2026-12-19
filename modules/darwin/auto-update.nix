@@ -85,11 +85,11 @@ in
         StandardOutPath = "/tmp/nix-darwin-update.log";
         ExitTimeOut = 300;
         EnvironmentVariables = {
-          # ~/.nix-profile/bin: pi's and nh's dependencies (node, bun, git) live
+          # ~/.nix-profile/bin: omp's and nh's dependencies (node, bun, git) live
           # in the user profile, which a launchd agent does not inherit.
           PATH = "/run/current-system/sw/bin:/nix/var/nix/profiles/default/bin:${userHome}/.nix-profile/bin:/usr/bin:/bin:/usr/sbin:/sbin";
-          # Also not inherited: pi reads its provider config from
-          # $XDG_CONFIG_HOME/pi, and this user sets XDG_CONFIG_HOME.
+          # Also not inherited: omp/pi read their provider config from
+          # $XDG_CONFIG_HOME, and this user sets XDG_CONFIG_HOME.
           XDG_CONFIG_HOME = "${userHome}/.config";
         };
       };
@@ -202,9 +202,10 @@ in
         fi
 
         # Activation needs root, and a launchd agent has no terminal for Touch
-        # ID/YubiKey. `sudo -n` fails immediately instead of blocking on a
-        # password prompt nobody can answer.
-        if ! /usr/bin/sudo -n true 2>/dev/null; then
+        # ID/YubiKey. Check the exact command with `sudo -n -l` so a sudoers
+        # rule scoped to `/run/current-system/sw/bin/nh` (not `ALL`) still
+        # passes without blocking on a prompt nobody can answer.
+        if ! /usr/bin/sudo -n -l "$NH" darwin switch "$FLAKE" >/dev/null 2>&1; then
           notify "❄️ Nix Config Built" "Built $REV, but sudo needs a terminal. Run 'just switch' to apply it."
           exit 0
         fi

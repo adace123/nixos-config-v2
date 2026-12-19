@@ -21,4 +21,5 @@
   stopUnit = "gatus.service";
   backupSchedule = "*-*-* 04:00:00";
   checkSchedule = "Sun *-*-* 05:30:00";
+  stampFile = "/var/lib/restic-status/gatus";
 }

@@ -104,8 +104,12 @@ writes `/var/lib/hass/.backup-status` from an `ExecStartPost` step — only afte
 snapshot, the prune, and ring-mqtt's appended backup all succeed. HA exposes it as
 `sensor.ha_backup_last_success`, and
 [`automations/backup-freshness.yaml`](../modules/nixos/home-assistant/automations/backup-freshness.yaml)
-pushes an alert when it is missing or older than 26 hours. Gatus pages when the host
-or HA is down; this catches the host being up while the timer silently did not run.
+pushes an alert when it is missing or older than 26 hours. On `dathomir`, each
+of the five jobs stamps `/var/lib/restic-status/<job>` via `stampFile`, and
+`modules/nixos/dathomir-backup-freshness.nix` checks all five daily at 06:00 PT
+(exiting non-zero so Beszel's `SystemdFailed` alert fires if any is missing or
+stale). Gatus pages when the host or HA is down; these checks catch a host being
+up while a backup timer silently did not run.
 
 ## The beszel hub's state (dathomir)
 

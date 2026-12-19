@@ -133,6 +133,8 @@ in
         ]
         # Dead-man's switch: pings Healthchecks.io so a silent dathomir pages.
         ++ [ ../modules/nixos/dathomir-heartbeat.nix ]
+        # Daily freshness check across all five dathomir restic jobs.
+        ++ [ ../modules/nixos/dathomir-backup-freshness.nix ]
         # T3 Code server: the Mac's desktop app links to this host as a remote
         # environment and runs agents here.
         ++ [

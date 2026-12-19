@@ -52,7 +52,8 @@ const TEXT_KEYS = ["command", "code", "pattern", "query", "expression", "url", "
 
 /** Paths that must never be opened, whatever the tool. */
 const PATH_RULES: PathRule[] = [
-  { pattern: /(?:^|\/)\.env(?:\.(?!rc$|example$|tpl$)[\w.-]+)?$/, label: "dotenv file" },
+  { pattern: /(?:^|\/)\.env(?:\.(?!rc$|example$|sample$|tpl$)[\w.-]+)?$/, label: "dotenv file" },
+  { pattern: /(?:^|\/)terraform\.tfstate(?:\..*)?$/, label: "Terraform/OpenTofu state" },
   { pattern: /(?:^|\/)\.config\/sops(?:\/|$)/, label: "SOPS identities and secrets" },
   { pattern: /(?:^|\/)\.ssh(?:\/|$)/, label: "SSH keys and config" },
   // SSH keys are in the 1Password agent, but its local config names the vault
@@ -165,7 +166,7 @@ function matchText(value: string): string | undefined {
   for (const match of value.matchAll(UNPINNED_INSTALLERS)) {
     const [, verb, flags, pkg] = match;
     // `npx -c "..."` and friends run a command line rather than a package.
-    if (verb && INSTALLER_VERBS.has(verb) && !/\s-c\b|--call\b/.test(flags ?? "")) {
+    if (verb && INSTALLER_VERBS.has(verb) && !/(?:^|\s)-c\b|--call\b/.test(flags ?? "")) {
       return `unpinned ${verb} of ${pkg}`;
     }
   }

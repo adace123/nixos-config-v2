@@ -45,4 +45,5 @@ in
   # repository itself on first run.
   backupSchedule = "*-*-* 03:45:00";
   checkSchedule = "Sun *-*-* 05:00:00";
+  stampFile = "/var/lib/restic-status/beszel-hub";
 }

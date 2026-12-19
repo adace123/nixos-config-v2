@@ -147,6 +147,7 @@ commit kinds that are exempt, live in
 - refactor(nixos): share the restic to R2 job scaffolding in restic-backup.nix
 - refactor(nixvim): express the keymaps as a table instead of 70 attribute sets
 - refactor(nixos): move dathomir's inline host configuration into hosts/dathomir
+- refactor: remove obsolete overrides, harden workflows/scripts, and deduplicate NixOS modules
 
 ### Fixed
 

@@ -9,12 +9,13 @@
   pkgs,
   ...
 }:
-let
-  caches = import ../../nix-caches.nix;
-in
 {
+  imports = [
+    ../../modules/nixos/server-common.nix
+    ../../modules/nixos/caddy.nix
+  ];
+
   networking.hostName = host.hostName;
-  system.stateVersion = "24.11";
 
   # The platform image's partition layout, which nixos-infect keeps: it
   # installs over the existing layout instead of repartitioning, so the
@@ -61,55 +62,17 @@ in
     "virtio_scsi"
   ];
 
-  # Root SSH with keys is what `just nixos-deploy` needs. The instance
-  # has no public IP, so only tailnet peers can reach either account.
-  users.users.root.openssh.authorizedKeys.keys = host.sshPublicKeys;
-  users.users.nixos = {
-    isNormalUser = true;
-    extraGroups = [ "wheel" ];
-    openssh.authorizedKeys.keys = host.sshPublicKeys;
-  };
-  security.sudo.wheelNeedsPassword = false;
-
-  services.openssh = {
-    enable = true;
-    settings = {
-      PermitRootLogin = "prohibit-password";
-      PasswordAuthentication = false;
-    };
-  };
-
+  # Tailscale auth key and flags specific to dathomir (base config lives in
+  # modules/nixos/server-common.nix). Seeded by scripts/dathomir-convert.sh
+  # from the key cloud-init wrote, which survives the conversion in /etc/nixos.
+  # Only used if the preserved /var/lib/tailscale node identity is unavailable.
+  #
+  # Exit-node approval is separate: infra/tailscale/tailscale.tf auto-approves
+  # exit nodes on this host's tag. See docs/dathomir.md.
   services.tailscale = {
-    enable = true;
-    # Same 1.106.3 override as the Pi hosts: ML-KEM-768 hybrid
-    # WireGuard handshakes (peer capability 152).
-    package = import ../../nix-tailscale.nix { inherit pkgs; };
-    openFirewall = true;
-    # Seeded by scripts/dathomir-convert.sh from the key cloud-init
-    # wrote, which survives the conversion in /etc/nixos. Only used if
-    # the preserved /var/lib/tailscale node identity is unavailable.
     authKeyFile = "/etc/nixos/tailscale-authkey";
     extraUpFlags = [ "--ssh" ];
-    # Offer this box as an exit node: an OCI egress path that does not
-    # depend on the home uplink, reachable directly from endor. The
-    # flag has to live in extraSetFlags, not extraUpFlags — nixpkgs
-    # only runs `tailscale up` (the extraUpFlags path) when the node
-    # has no identity, and /var/lib/tailscale is preserved across
-    # switches, so an extraUpFlags advertisement never reaches a live
-    # node. `server` turns on IPv4/IPv6 forwarding, which tailscaled
-    # needs to NAT client traffic out to the internet.
-    #
-    # Approval is separate: infra/tailscale/tailscale.tf auto-approves
-    # exit nodes on this host's tag. See docs/dathomir.md.
-    useRoutingFeatures = "server";
-    extraSetFlags = [ "--advertise-exit-node" ];
   };
-
-  # The tailnet is the only way in, so trust it. `services.tailscale.
-  # openFirewall` above only opens WireGuard's UDP port — not the
-  # interface — so without this Caddy's 443 would be firewalled off from
-  # exactly the clients meant to reach it.
-  networking.firewall.trustedInterfaces = [ "tailscale0" ];
 
   # Secrets for the Cloudflare DNS-01 challenge below. The host's age key
   # is installed once by hand at /var/lib/sops-nix/key.txt; nothing
@@ -205,9 +168,6 @@ in
   # outside the tailnet — and proxies the hub, which stays on localhost.
   services.beszel.hub = {
     enable = true;
-    # Upstream release binaries (0.21.0 has the service-logs panel;
-    # nixpkgs only has 0.20.0). Shared definition in nix-beszel.nix.
-    package = import ../../nix-beszel.nix { inherit pkgs; };
     host = "127.0.0.1";
     port = 8090;
     # OAuth accounts are created on first login. The client itself is
@@ -274,103 +234,37 @@ in
     };
   };
 
-  sops.templates."caddy-env" = {
-    content = ''
-      CLOUDFLARE_API_TOKEN=${config.sops.placeholder.cloudflare-api-key}
-    '';
-    owner = "caddy";
-    group = "caddy";
-    mode = "0400";
-  };
-
-  sops.templates."caddyfile" = {
-    content = ''
-      {
-        acme_dns cloudflare {env.CLOUDFLARE_API_TOKEN}
-      }
-
-      ${config.sops.placeholder.beszel-domain} {
-        reverse_proxy 127.0.0.1:8090
-      }
-
-      ${config.sops.placeholder.pocket-id-domain} {
-        reverse_proxy 127.0.0.1:1411
-      }
-
-      # Gatus status page, tailnet-only like the hub and Pocket ID.
-      ${config.sops.placeholder.gatus-domain} {
-        reverse_proxy 127.0.0.1:8088
-      }
-
-      # The wiki. Same tailnet-only posture; Caddy preserves the
-      # client Host and sets X-Forwarded-Proto by default, and streams
-      # /mcp — no `encode` and no buffering on this vhost.
-      ${config.sops.placeholder.wiki-domain} {
-        reverse_proxy 127.0.0.1:8080
-      }
-
-      # Audiobookshelf. Same tailnet-only posture as the hub, Pocket
-      # ID, Gatus and the wiki. Caddy's reverse_proxy handles the
-      # websocket / socket.io traffic the web UI and the mobile
-      # apps use for live updates, so no extra proxy settings.
-      ${config.sops.placeholder.audiobookshelf-domain} {
-        reverse_proxy 127.0.0.1:8000
-      }
-
-      # T3 Code's server, tailnet-only like the rest. It speaks plain
-      # HTTP and its own client handles the WebSocket upgrade, so no
-      # special proxy settings; pairing codes gate every device.
-      ${config.sops.placeholder.t3-domain} {
-        reverse_proxy 127.0.0.1:3773
-      }
-    '';
-    owner = "caddy";
-    group = "caddy";
-    mode = "0400";
-  };
-
-  services.caddy = {
-    enable = true;
-    # Tailnet-only, like the Pi hosts: names resolve to 100.x and
-    # `trustedInterfaces = [ "tailscale0" ]` is the only path in.
-    # dathomir has no public IP, so this only removes the LAN/v6
-    # surface.
-    configFile = config.sops.templates."caddyfile".path;
-    # The Cloudflare DNS plugin, defined once in nix-caddy.nix.
-    package = import ../../nix-caddy.nix { inherit pkgs; };
-    environmentFile = config.sops.templates."caddy-env".path;
-  };
-
-  systemd.services.caddy.restartTriggers = [
-    config.sops.secrets.cloudflare-api-key.path
-    config.sops.secrets.beszel-domain.path
-    config.sops.secrets.pocket-id-domain.path
-    config.sops.secrets.gatus-domain.path
-    config.sops.secrets.wiki-domain.path
-    config.sops.secrets.audiobookshelf-domain.path
-    config.sops.secrets.t3-domain.path
-    # A sops template is rewritten on every activation but keeps the same
-    # path, so a change to the template itself is invisible to systemd and
-    # Caddy would go on serving the old config until something else
-    # restarted it. This store path is keyed by the template's own text,
-    # so it changes exactly when the Caddyfile does.
-    (pkgs.writeText "caddyfile-source" config.sops.templates."caddyfile".content)
+  # Tailnet-only Caddy vhosts (Cloudflare DNS-01 setup lives in
+  # modules/nixos/caddy.nix). Every domain stays in sops so hostnames never
+  # enter the Nix store.
+  figtreelab.caddy.vhosts = [
+    {
+      domainSecret = "beszel-domain";
+      upstream = "127.0.0.1:8090";
+    }
+    {
+      domainSecret = "pocket-id-domain";
+      upstream = "127.0.0.1:1411";
+    }
+    {
+      comment = "Gatus status page, tailnet-only like the hub and Pocket ID.";
+      domainSecret = "gatus-domain";
+      upstream = "127.0.0.1:8088";
+    }
+    {
+      comment = "OpenKnowledge wiki; Caddy preserves Host/X-Forwarded-Proto and streams /mcp.";
+      domainSecret = "wiki-domain";
+      upstream = "127.0.0.1:8080";
+    }
+    {
+      comment = "Audiobookshelf; Caddy handles websocket / socket.io upgrades.";
+      domainSecret = "audiobookshelf-domain";
+      upstream = "127.0.0.1:8000";
+    }
+    {
+      comment = "T3 Code server; pairing codes gate every device.";
+      domainSecret = "t3-domain";
+      upstream = "127.0.0.1:3773";
+    }
   ];
-
-  nix = {
-    gc = {
-      automatic = true;
-      dates = "weekly";
-      options = "--delete-older-than 14d";
-    };
-    settings = {
-      auto-optimise-store = true;
-      # Single source of truth: nix-caches.nix (also used by flake.nix
-      # `nixConfig` and modules/home/default.nix).
-      inherit (caches) extra-substituters;
-      inherit (caches) extra-trusted-public-keys;
-    };
-  };
-
-  time.timeZone = "America/Los_Angeles";
 }

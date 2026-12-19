@@ -47,16 +47,18 @@ is_secret_path() {
 	# this one arm covers every dotenv file at any depth — including
 	# `~/.hermes/.env`, which needs no arm of its own.
 	.env | *.env | *.env.*) return 0 ;;
-	*/.config/sops | */.config/sops/*) return 0 ;;
-	*/.ssh | */.ssh/*) return 0 ;;
-	*/.config/1Password | */.config/1Password/*) return 0 ;;
+	# Local OpenTofu/Terraform state can hold resolved secret values and topology.
+	terraform.tfstate | terraform.tfstate.* | */terraform.tfstate | */terraform.tfstate.*) return 0 ;;
+	.config/sops | .config/sops/* | */.config/sops | */.config/sops/*) return 0 ;;
+	.ssh | .ssh/* | */.ssh | */.ssh/*) return 0 ;;
+	.config/1Password | .config/1Password/* | */.config/1Password | */.config/1Password/*) return 0 ;;
 	*2BUA8C4S2C.com.1password*) return 0 ;;
-	*/Library/Keychains | */Library/Keychains/*) return 0 ;;
-	*/.pi/agent/auth.json | */.pi/agent/auth.json.*) return 0 ;;
-	*/.pi/agent/mcp-auth.json*) return 0 ;;
-	*/.pi/agent/sessions | */.pi/agent/sessions/*) return 0 ;;
-	*/.claude.json | */.claude/.credentials.json) return 0 ;;
-	*/.config/pi/web-search.json) return 0 ;;
+	Library/Keychains | Library/Keychains/* | */Library/Keychains | */Library/Keychains/*) return 0 ;;
+	.pi/agent/auth.json | .pi/agent/auth.json.* | */.pi/agent/auth.json | */.pi/agent/auth.json.*) return 0 ;;
+	.pi/agent/mcp-auth.json* | */.pi/agent/mcp-auth.json*) return 0 ;;
+	.pi/agent/sessions | .pi/agent/sessions/* | */.pi/agent/sessions | */.pi/agent/sessions/*) return 0 ;;
+	.claude.json | */.claude.json | .claude/.credentials.json | */.claude/.credentials.json) return 0 ;;
+	.config/pi/web-search.json | */.config/pi/web-search.json) return 0 ;;
 	esac
 
 	return 1
@@ -129,7 +131,10 @@ if [[ -n $command ]]; then
 	done < <(tr "$TOKEN_DELIMITERS" '\n' <<<"$command")
 
 	if grep -Eq "$UNPINNED_INSTALLER" <<<"$command"; then
-		block "an unpinned installer command in Bash ($command)"
+		# `-c` / `--call` run a command line instead of fetching a package.
+		if ! grep -Eq '(^|[^[:alnum:]_])(npx|bunx|uvx|pnpm[[:space:]]+dlx)[[:space:]]+((-[^[:space:]]+[[:space:]]+)*)(-c|--call)([[:space:]]|$)' <<<"$command"; then
+			block "an unpinned installer command in Bash ($command)"
+		fi
 	fi
 fi
 

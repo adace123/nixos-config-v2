@@ -20,8 +20,12 @@ on:
       - "hosts/coruscant/**"
       - "hosts/threepio/**"
       - "hosts/default.nix"
+      - "hosts/ssh-keys.nix"
+      - "modules/nixos/base.nix"
       - "modules/nixos/common.nix"
       - "modules/nixos/installer.nix"
+      - "modules/nixos/rpi-boot.nix"
+      - "modules/nixos/sd.nix"
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}-${{ inputs.host || 'coruscant' }}
   cancel-in-progress: true

@@ -77,7 +77,7 @@
       src = forkSrc;
       npmDeps = pkgs.fetchNpmDeps {
         src = forkSrc;
-        name = "audiobookshelf-${old.version}-npm-deps";
+        name = "audiobookshelf-2.38.0-npm-deps";
         hash = "sha256-wF3PMYN+nymE6VktHtKcdLhSkeE4e04nGcRQJhYHG4c=";
       };
       # The fork's client package-lock.json differs from upstream's, so the

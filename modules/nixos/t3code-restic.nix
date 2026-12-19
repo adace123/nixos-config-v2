@@ -25,6 +25,7 @@
   repository = "dathomir";
   tag = "t3code";
   backupSchedule = "*-*-* 03:30:00";
+  stampFile = "/var/lib/restic-status/t3code";
   # The live database is only ever copied through SQLite's `.backup`, so the
   # job needs the sqlite CLI and coreutils/findutils for the file copy — not
   # just restic.

@@ -30,9 +30,11 @@ jobs:
         with:
           persist-credentials: false
       - name: Setup SOPS age key
+        env:
+          SOPS_AGE_KEY: ${{ secrets.SOPS_AGE_KEY }}
         run: |
-          echo "${{ secrets.SOPS_AGE_KEY }}" > /tmp/age-key.txt
-          chmod 600 /tmp/age-key.txt
+          umask 077
+          printf '%s\n' "$SOPS_AGE_KEY" > /tmp/age-key.txt
           echo "SOPS_AGE_KEY_FILE=/tmp/age-key.txt" >> "$GITHUB_ENV"
       - name: Install Nix
         uses: DeterminateSystems/nix-installer-action@3138316df39ed29be04236d7ffc686fa525866aa # v23
@@ -40,10 +42,14 @@ jobs:
           flakehub: false
       - name: OpenTofu Init
         working-directory: infra
-        run: nix develop "${{ github.workspace }}#infra" -c env OCI_SECRETS_FILE=../secrets/oci.yaml ./tofu-env.sh init
+        env:
+          WORKSPACE: ${{ github.workspace }}
+        run: nix develop "$WORKSPACE#infra" -c env OCI_SECRETS_FILE=../secrets/oci.yaml ./tofu-env.sh init
       - name: OpenTofu Plan
         working-directory: infra
-        run: nix develop "${{ github.workspace }}#infra" -c env OCI_SECRETS_FILE=../secrets/oci.yaml ./tofu-env.sh tofu plan -input=false -no-color
+        env:
+          WORKSPACE: ${{ github.workspace }}
+        run: nix develop "$WORKSPACE#infra" -c env OCI_SECRETS_FILE=../secrets/oci.yaml ./tofu-env.sh tofu plan -input=false -no-color
   apply:
     needs:
       - plan
@@ -55,9 +61,11 @@ jobs:
         with:
           persist-credentials: false
       - name: Setup SOPS age key
+        env:
+          SOPS_AGE_KEY: ${{ secrets.SOPS_AGE_KEY }}
         run: |
-          echo "${{ secrets.SOPS_AGE_KEY }}" > /tmp/age-key.txt
-          chmod 600 /tmp/age-key.txt
+          umask 077
+          printf '%s\n' "$SOPS_AGE_KEY" > /tmp/age-key.txt
           echo "SOPS_AGE_KEY_FILE=/tmp/age-key.txt" >> "$GITHUB_ENV"
       - name: Install Nix
         uses: DeterminateSystems/nix-installer-action@3138316df39ed29be04236d7ffc686fa525866aa # v23
@@ -65,14 +73,15 @@ jobs:
           flakehub: false
       - name: OpenTofu Init
         working-directory: infra
-        run: nix develop "${{ github.workspace }}#infra" -c env OCI_SECRETS_FILE=../secrets/oci.yaml ./tofu-env.sh init
+        env:
+          WORKSPACE: ${{ github.workspace }}
+        run: nix develop "$WORKSPACE#infra" -c env OCI_SECRETS_FILE=../secrets/oci.yaml ./tofu-env.sh init
       # `plan-apply` plans and applies in one process so the temporary OCI
       # private-key path matches. A1 free-tier capacity is scarce: "Out of host
       # capacity" is expected and retried with `just -f infra/justfile apply-retry`
       # (which cycles fault domains) rather than in CI.
-      - name: OpenTofu Plan
+      - name: OpenTofu Apply
         working-directory: infra
-        run: nix develop "${{ github.workspace }}#infra" -c env OCI_SECRETS_FILE=../secrets/oci.yaml ./tofu-env.sh plan-apply
-      - name: OpenTofu Apply Completed
-        working-directory: infra
-        run: true
+        env:
+          WORKSPACE: ${{ github.workspace }}
+        run: nix develop "$WORKSPACE#infra" -c env OCI_SECRETS_FILE=../secrets/oci.yaml ./tofu-env.sh plan-apply

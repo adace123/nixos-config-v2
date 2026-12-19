@@ -3,28 +3,23 @@
 # Verify SSD boot layout after nixos-anywhere install
 # Returns 0 if valid, 1 if invalid (prints diagnostics)
 # TARGET: SSH target (e.g. root@coruscant-installer.local)
-# PASSWORD: SSH password (default: installer)
+# The installer image is key-only (no root password); ensure a matching key from
+# hosts/ssh-keys.nix is in your SSH agent (or set NIXOS_INIT_KEY).
 [group('nixos')]
-nixos-verify-boot TARGET="" PASSWORD="installer":
+nixos-verify-boot TARGET="":
     #!/usr/bin/env bash
     set -euo pipefail
     TARGET="{{ TARGET }}"
     if [ -z "$TARGET" ]; then
         TARGET="root@{{ NHOST }}-installer.local"
     fi
-    PASSWORD="{{ PASSWORD }}"
 
-    # Build SSH command — try key auth first, fall back to sshpass
+    SSH_ARGS=(-o StrictHostKeyChecking=accept-new -o BatchMode=yes)
+    if [ -n "${NIXOS_INIT_KEY:-}" ]; then
+        SSH_ARGS+=(-o "IdentityFile=$NIXOS_INIT_KEY")
+    fi
     ssh_cmd() {
-        if ssh -o StrictHostKeyChecking=no -o BatchMode=yes "$TARGET" "$@" 2>/dev/null; then
-            return 0
-        elif command -v sshpass &>/dev/null; then
-            sshpass -p "$PASSWORD" ssh -o StrictHostKeyChecking=no "$TARGET" "$@"
-        else
-            echo "ERROR: SSH key auth failed and sshpass not installed"
-            echo "Install sshpass: brew install hudochenkov/sshpass/sshpass"
-            exit 1
-        fi
+        ssh "${SSH_ARGS[@]}" "$TARGET" "$@"
     }
 
     echo "Verifying boot layout on $TARGET..."
@@ -100,7 +95,7 @@ nixos-init TARGET="" CONFIG=NINSTALL:
     echo "Installing NixOS on $TARGET via nixos-anywhere..."
     echo "(kexec unsupported on Raspberry Pi — skipping)"
     # The installer image is key-only (no root password): ssh reaches root with
-    # one of the keys in hosts/rpi-keys.nix, taken from the SSH agent unless
+    # one of the keys in hosts/ssh-keys.nix, taken from the SSH agent unless
     # NIXOS_INIT_KEY names an identity file.
     #
     # Pinned rev: this tool repartitions the target's disks as root, so it runs
@@ -252,16 +247,23 @@ nixos-flash DEVICE IMAGE="":
     # Decompress before unmounting so every failure happens while the card is still
     # mounted. The temporary file is the exact byte stream that gets written/verified.
     TEMP_IMG=""
+    VERIFY_FILE=""
+    cleanup() {
+        [ -n "$TEMP_IMG" ] && rm -f "$TEMP_IMG"
+        if [ -n "$VERIFY_FILE" ] && [ -e "$VERIFY_FILE" ]; then
+            sudo rm -f "$VERIFY_FILE" 2>/dev/null || rm -f "$VERIFY_FILE" 2>/dev/null || true
+        fi
+    }
+    trap cleanup EXIT
     case "$IMG" in
-        *.zst) TEMP_IMG="/tmp/nixos-flash-$HOST-$$.img"; unzstd -d -f "$IMG" -o "$TEMP_IMG" ;;
-        *.gz)  TEMP_IMG="/tmp/nixos-flash-$HOST-$$.img"; gzip -d -c "$IMG" > "$TEMP_IMG" ;;
-        *.xz)  TEMP_IMG="/tmp/nixos-flash-$HOST-$$.img"; xz -d -c "$IMG" > "$TEMP_IMG" ;;
+        *.zst) TEMP_IMG="$(mktemp -t "nixos-flash-${HOST}.XXXXXX")"; unzstd -d -f "$IMG" -o "$TEMP_IMG" ;;
+        *.gz)  TEMP_IMG="$(mktemp -t "nixos-flash-${HOST}.XXXXXX")"; gzip -d -c "$IMG" > "$TEMP_IMG" ;;
+        *.xz)  TEMP_IMG="$(mktemp -t "nixos-flash-${HOST}.XXXXXX")"; xz -d -c "$IMG" > "$TEMP_IMG" ;;
     esac
     IMG_FILE="${TEMP_IMG:-$IMG}"
     IMG_SIZE=$(stat -f%z "$IMG_FILE" 2>/dev/null || stat -c%s "$IMG_FILE")
     if [[ "$DEVICE_SIZE" =~ ^[0-9]+$ ]] && [ "$IMG_SIZE" -gt "$DEVICE_SIZE" ]; then
         echo "ERROR: Image is $IMG_SIZE bytes, but $DEV is only $DEVICE_SIZE bytes."
-        rm -f "$TEMP_IMG"
         exit 1
     fi
 
@@ -270,7 +272,6 @@ nixos-flash DEVICE IMAGE="":
         read -p "Type '$DEV' to continue: " -r CONFIRM
         if [ "$CONFIRM" != "$DEV" ]; then
             echo "Aborted."
-            rm -f "$TEMP_IMG"
             exit 1
         fi
     fi
@@ -370,7 +371,7 @@ nixos-flash DEVICE IMAGE="":
     # byte count stay visible, so a flaky reader that errors mid-read can't
     # silently produce a truncated hash (previously hidden by 2>/dev/null with
     # pipefail off — it read ~1.5GB, hashed that, and reported a false mismatch).
-    VERIFY_FILE="/tmp/nixos-flash-verify-$$.img"
+    VERIFY_FILE="$(mktemp -t "nixos-flash-verify.XXXXXX")"
     echo "Reading back $IMG_SIZE bytes from $RDEVICE..."
     if [ "$(uname)" = "Darwin" ]; then
         if ! mac_dd_with_progress "$RDEVICE" "$VERIFY_FILE" "$COUNT"; then
@@ -379,36 +380,29 @@ nixos-flash DEVICE IMAGE="":
             if ! mac_dd_with_progress "$DEV" "$VERIFY_FILE" "$COUNT"; then
                 echo "❌ Read-back failed — the device could not be read (the card or reader may be failing/disconnected)."
                 echo "Check it with: diskutil list && diskutil info $DEV"
-                sudo rm -f "$VERIFY_FILE"
-                rm -f "$TEMP_IMG"
                 exit 1
             fi
         fi
     elif ! sudo dd if="$RDEVICE" bs=4m count="$COUNT" of="$VERIFY_FILE" 2>&1; then
         echo "❌ Read-back failed — the device could not be read (flaky reader or card?)."
-        sudo rm -f "$VERIFY_FILE"
-        rm -f "$TEMP_IMG"
         exit 1
     fi
     VERIFY_SIZE=$(stat -f%z "$VERIFY_FILE" 2>/dev/null || stat -c%s "$VERIFY_FILE")
     if [ "$VERIFY_SIZE" -lt "$IMG_SIZE" ]; then
         echo "❌ Read-back too short: got $VERIFY_SIZE bytes, expected $IMG_SIZE — device read is unreliable."
-        sudo rm -f "$VERIFY_FILE"
-        rm -f "$TEMP_IMG"
         exit 1
     fi
     # dd rounds up to 4M blocks; hash only the exact image size (the verify file
     # is root-owned, so no mv/rm without sudo — pipe through head instead)
     DEV_HASH=$(head -c "$IMG_SIZE" "$VERIFY_FILE" | shasum -a 256 | awk '{print $1}')
     sudo rm -f "$VERIFY_FILE"
+    VERIFY_FILE=""
     echo "Image  (sha256): $IMG_HASH"
     echo "Device (sha256): $DEV_HASH"
     if [ "$IMG_HASH" = "$DEV_HASH" ]; then
         echo "✅ Flash verified successfully!"
-        [ -n "$TEMP_IMG" ] && rm -f "$TEMP_IMG"
     else
         echo "❌ Verification FAILED — device content does not match the image!"
-        [ -n "$TEMP_IMG" ] && rm -f "$TEMP_IMG"
         exit 1
     fi
 

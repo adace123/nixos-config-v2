@@ -96,16 +96,23 @@ jobs:
           mkdir -p /tmp/deploy
           {
             echo "### Currently deployed"
+            : > /tmp/deploy/changed-files.txt
             for h in dathomir coruscant; do
               fqdn="$DATHOMIR_FQDN"
               [ "$h" = coruscant ] && fqdn="$CORUSCANT_FQDN"
               rev=$(ssh "${ssh_opts[@]}" "root@$fqdn" \
                 'cat /etc/nixos-deployed-rev 2>/dev/null || echo unknown')
               echo "$h: $rev"
+              if [ "$rev" != "unknown" ] && git cat-file -e "${rev}^{commit}" 2>/dev/null; then
+                git diff --name-only "$rev" "$SHA" >> /tmp/deploy/changed-files.txt || true
+              else
+                git diff --name-only "$BEFORE" "$SHA" >> /tmp/deploy/changed-files.txt || true
+              fi
             done
+            sort -u -o /tmp/deploy/changed-files.txt /tmp/deploy/changed-files.txt
             echo; echo "### Proposed rev: $SHA"
             echo; echo "### Changed files"
-            git diff --name-only "$BEFORE" "$SHA" || true
+            cat /tmp/deploy/changed-files.txt
             echo; echo "### Flake input revs"
             nix flake metadata --json --accept-flake-config \
               | jq -r '.locks.nodes | to_entries[] | select(.value.locked) | "\(.key) \(.value.locked.rev // .value.locked.ref // "?")"'
@@ -118,22 +125,15 @@ jobs:
           cat /tmp/deploy/facts.txt
       - name: Risk verdict (deterministic)
         id: risk
-        env:
-          SHA: ${{ github.sha }}
-          BEFORE: ${{ github.event.before || 'HEAD~1' }}
         run: |
           set -euo pipefail
-          changed=$(git diff --name-only "$BEFORE" "$SHA" || true)
+          changed=$(cat /tmp/deploy/changed-files.txt)
           level=LOW; why="no Nix-affecting changes"
           if echo "$changed" | grep -qE '^(flake\.lock|modules/nixos/|hosts/|flake\.nix|nix-.*\.nix|secrets/|flake-parts/)'; then
             level=MEDIUM; why="NixOS-affecting changes"
           fi
           if echo "$changed" | grep -qE 'networking|tailscale|openssh|firewall|boot\.|fileSystems|disko|sops'; then
             level=HIGH; why="reachability-critical paths touched"
-          fi
-          if nix flake metadata --json --accept-flake-config \
-            | jq -e '.locks.nodes.nixpkgs.locked.rev' >/dev/null 2>&1; then
-            : # nixpkgs moves are read by pi against the input list below
           fi
           echo "level=$level" >> "$GITHUB_OUTPUT"
           echo "why=$why" >> "$GITHUB_OUTPUT"
@@ -155,10 +155,11 @@ jobs:
             "Summarize this NixOS deploy for a phone notification. Plain text, no markdown, <=500 chars. First line: one-sentence what-changes. Then PROSE: one short paragraph of context. Rules: risk UP on nixpkgs rev moved, networking/tailscale/sshd/firewall/boot/filesystem/sops changes, dathomir network changes. Risk DOWN on docs-only, single leaf input (pi/nixvim/hermes-agent), Home Assistant-only changes (coruscant stays reachable). Do NOT emit a verdict or risk level — the deterministic rule owns that. Never invent facts not in the input; no web search in CI." \
             > /tmp/deploy/summary.txt || true
           cat /tmp/deploy/summary.txt || true
+          EOF="$(dd if=/dev/urandom bs=15 count=1 status=none | base64)"
           {
-            echo "text<<EOF"
+            echo "text<<$EOF"
             cat /tmp/deploy/summary.txt
-            echo "EOF"
+            echo "$EOF"
           } >> "$GITHUB_OUTPUT"
       - name: Notify with View-run link
         if: ${{ inputs.mode == 'deploy' }}
@@ -170,7 +171,11 @@ jobs:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           set -euo pipefail
-          summary="$(cat /tmp/deploy/summary.txt 2>/dev/null || head -20 /tmp/deploy/facts.txt)"
+          if [ -s /tmp/deploy/summary.txt ]; then
+            summary="$(cat /tmp/deploy/summary.txt)"
+          else
+            summary="$(head -20 /tmp/deploy/facts.txt)"
+          fi
           jq -n \
             --arg topic "$NTFY_TOPIC" \
             --arg title "NixOS deploy $HOST_TARGET — RISK $RISK ($WHY)" \
@@ -222,7 +227,7 @@ jobs:
           }
           echo "dathomir=$(resolve tag:server-infra)" >> "$GITHUB_OUTPUT"
           echo "coruscant=$(resolve tag:server-ha)" >> "$GITHUB_OUTPUT"
-      # Restasis runs 03:30-05:30 PT; never switch inside it, even manually.
+      # Restic runs 03:30-05:30 PT; never switch inside it, even manually.
       - name: Backup-window guard
         run: |
           h=$(TZ=America/Los_Angeles date +%H)
@@ -270,7 +275,7 @@ jobs:
                 nix run nixpkgs#just -- nixos-deploy "$2"
             fi
             echo "$GITHUB_SHA" | ssh "${ssh_opts[@]}" "root@$2" \
-              'sudo tee /etc/nixos-deployed-rev >/dev/null'
+              'tee /etc/nixos-deployed-rev >/dev/null'
             echo "::endgroup::"
           }
           case "$HOST_TARGET" in

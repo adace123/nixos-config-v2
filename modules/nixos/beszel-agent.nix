@@ -1,6 +1,5 @@
 {
   config,
-  pkgs,
   ...
 }:
 {
@@ -40,8 +39,6 @@
 
   services.beszel.agent = {
     enable = true;
-    # Same pinned build as the hub: hub and agent must speak the same protocol.
-    package = import ../../nix-beszel.nix { inherit pkgs; };
     environmentFile = config.sops.templates."beszel-agent-env".path;
 
     # Let Beszel read SMART itself wherever smartd already watches a disk (ssd.nix

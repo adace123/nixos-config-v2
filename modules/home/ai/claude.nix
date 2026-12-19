@@ -119,6 +119,8 @@ in
           # secrets.
           "Read(**/.env)"
           "Read(**/.env.*)"
+          "Read(**/terraform.tfstate)"
+          "Read(**/terraform.tfstate.*)"
           # SSH material (the keys themselves live in the 1Password agent, but
           # its local config names the vault items) and the agent vault.
           "Read(~/.ssh/**)"

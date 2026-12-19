@@ -63,7 +63,7 @@ hosts/
 ├── coruscant/       # NixOS Raspberry Pi identity (hostname, system)
 ├── dathomir/        # NixOS OCI VPS identity (hostname, system)
 ├── threepio/        # NixOS Turing Pi 2 node (CM4, SD storage)
-└── rpi-keys.nix     # SSH keys shared by all Pi/Turing Pi hosts
+└── ssh-keys.nix     # SSH keys shared by all NixOS server hosts
 ```
 
 Binary cache config (substituters + keys) lives in one place — `nix-caches.nix`

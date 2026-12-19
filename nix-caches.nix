@@ -1,7 +1,7 @@
 # Single source of truth for the binary cache configuration.
-# Imported by flake.nix (nixConfig), modules/nixos/common.nix, and
-# modules/home/default.nix — add or remove caches here only.
-# Key names match nixConfig so flake.nix can import it directly.
+# Imported by modules/nixos/server-common.nix and modules/home/nix.nix (and
+# duplicated literally in flake.nix's nixConfig, which cannot evaluate imports).
+# Add or remove caches here only; check-nix-caches-sync enforces parity.
 {
   extra-substituters = [
     "https://cache.numtide.com"

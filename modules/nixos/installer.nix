@@ -24,7 +24,7 @@
   networking.hostName = "${host.hostName}-installer";
 
   # Installer image: key-only SSH with the keys the hosts already authorize
-  # (hosts/rpi-keys.nix). The old `root:installer` account was a credential
+  # (hosts/ssh-keys.nix). The old `root:installer` account was a credential
   # printed in this public repo and listening on the LAN, so a booted card left
   # in a drawer was root for anyone. `just nixos-init` authenticates through the
   # SSH agent (NIXOS_INIT_KEY points at a specific identity file if needed).
