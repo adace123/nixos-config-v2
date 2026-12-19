@@ -57,6 +57,10 @@ _: {
         name = "libracoder/kiri"; # Kiri's cask tap
         trusted = true;
       }
+      {
+        name = "anomalyco/tap"; # Hex's cask tap
+        trusted = true;
+      }
     ];
 
     # Casks (GUI applications)
@@ -101,9 +105,16 @@ _: {
       "linear" # Issue tracking
       "raycast" # Spotlight replacement
       "obsidian" # Note-taking
-      # Hex (dictation) stays hand-installed and self-updating: the cask
-      # refuses to adopt the existing /Applications/Hex.app, so declaring it
-      # fails every activation with `Installing hex has failed!`.
+      # Hex (dictation). Managed by brew now; the cask is `auto_updates`, so
+      # brew only installs it and the app keeps updating itself. A machine that
+      # installed the DMG by hand has a different version under
+      # /Applications/Hex.app: `brew bundle` cannot adopt it, so remove that app
+      # once before activation (settings live in Application Support, not in the
+      # bundle) or use `brew install --cask --adopt` when the versions match.
+      {
+        name = "anomalyco/tap/hex";
+        trusted = true;
+      }
       "localsend" # file sharing
 
       # Communication
