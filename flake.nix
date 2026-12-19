@@ -101,7 +101,7 @@
     # the upstream flake builds from source rather than using llm-agents' cache,
     # so its nixpkgs can follow ours without losing substitutions.
     omp = {
-      url = "github:can1357/oh-my-pi/v19.4.3";
+      url = "github:can1357/oh-my-pi/v19.7.0";
       inputs.nixpkgs.follows = "nixpkgs";
       # Only used for its x86_64-darwin package, which this flake never builds.
       inputs.nixpkgs-darwin-x64.follows = "nixpkgs";
