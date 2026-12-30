@@ -95,9 +95,8 @@ just switch HOST=endor
 ### NixOS / Raspberry Pi (first time)
 
 ```bash
-# Prepare the host's age key for secrets decryption
-mkdir -p nixos-files/var/lib/sops-nix
-cp ~/.config/sops/age/host-keys/coruscant.txt nixos-files/var/lib/sops-nix/key.txt
+# Prepare the host's post-quantum age key for secrets decryption
+just stage-sops-key coruscant
 
 # Boot Pi from installer SD card, then:
 just nixos-init

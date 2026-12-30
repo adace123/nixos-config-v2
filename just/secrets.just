@@ -53,6 +53,38 @@ backup-key:
     op document create "$KEYFILE" --title "sops-nix age default key" --tags "sops-nix,age-key"
     echo "Done. The key can be restored from 1Password if needed."
 
+# Re-encrypt the post-quantum SOPS key backup to the PQ admin recipient.
+# The original backup was encrypted to the legacy X25519 admin key, which is
+# deprecated (and harvest-now/decrypt-later exposed) — this writes a fresh
+# archive under the admin_pq recipient, verifies it decrypts with the PQ admin
+# key, and deletes the superseded backups.
+[group('secrets')]
+backup-sops-pq:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    ADMIN_PQ=$(awk '/&admin_pq /{print $3; exit}' .sops.yaml)
+    if [ -z "$ADMIN_PQ" ]; then
+        echo "ERROR: no admin_pq anchor in .sops.yaml" >&2
+        exit 1
+    fi
+    case "$ADMIN_PQ" in
+        age1pq*) ;;
+        *) echo "ERROR: admin_pq is not a post-quantum recipient" >&2; exit 1 ;;
+    esac
+    umask 077
+    OUT="$HOME/.config/sops/age/pq-backup-$(date +%Y-%m-%d).tar.age"
+    tar -czf - -C "$HOME/.config/sops" age/pq admin-keys.txt age/keys.txt \
+        | nix shell nixpkgs#age -c age -r "$ADMIN_PQ" > "$OUT"
+    # Verify the archive decrypts with the PQ admin key before dropping the
+    # superseded backups (list only — never print key material).
+    nix shell nixpkgs#age -c age -d -i "$HOME/.config/sops/admin-keys.txt" "$OUT" \
+        | tar -tzf - >/dev/null
+    # Rotation: once the new archive verifies, the older ones (encrypted to the
+    # legacy X25519 admin key) are dead weight and an exposure.
+    find "$(dirname "$OUT")" -maxdepth 1 -name 'pq-backup-*.tar.age' \
+        ! -name "$(basename "$OUT")" -print -delete
+    echo "Wrote and verified $OUT (PQ recipient ${ADMIN_PQ:0:16}...)"
+
 # Edit sops-encrypted secrets in $EDITOR using the admin editing key
 [group('secrets')]
 edit-secrets FILE="secrets/endor.yaml":
@@ -132,6 +164,10 @@ install-sops-key HOST TARGET:
         echo "ERROR: $KEYFILE has no age identity"
         exit 1
     fi
+    if ! printf '%s\n' "$IDENTITY" | grep -q '^AGE-SECRET-KEY-PQ-'; then
+        echo "WARNING: $(basename "$KEYFILE") is a legacy X25519 identity — the secrets files are" >&2
+        echo "         PQ-only, so this key will NOT decrypt them. Install the PQ key instead." >&2
+    fi
     ssh "{{ TARGET }}" 'mkdir -p /var/lib/sops-nix && chmod 700 /var/lib/sops-nix'
     if printf '%s\n' "$IDENTITY" | ssh "{{ TARGET }}" 'grep -qF -f - /var/lib/sops-nix/key.txt 2>/dev/null'; then
         echo "Identity already installed on {{ TARGET }}"
@@ -139,3 +175,26 @@ install-sops-key HOST TARGET:
         { printf '\n'; printf '%s\n' "$IDENTITY"; } | ssh "{{ TARGET }}" 'cat >> /var/lib/sops-nix/key.txt && chmod 600 /var/lib/sops-nix/key.txt'
         echo "Appended identity to /var/lib/sops-nix/key.txt on {{ TARGET }}"
     fi
+
+# Stage a host's post-quantum SOPS age key into nixos-files/ for a fresh
+# provision (nixos-init / SD image). Refuses a legacy X25519 key: the secrets
+# files are PQ-only, so a legacy identity cannot decrypt them.
+# Example: just stage-sops-key coruscant
+[group('secrets')]
+stage-sops-key HOST:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    SRC="$HOME/.config/sops/age/pq/{{ HOST }}.txt"
+    if [ ! -f "$SRC" ]; then
+        echo "ERROR: no PQ key for {{ HOST }} at $SRC" >&2
+        exit 1
+    fi
+    if ! grep -q '^AGE-SECRET-KEY-PQ-' "$SRC"; then
+        echo "ERROR: $SRC is not a post-quantum age identity" >&2
+        exit 1
+    fi
+    umask 077
+    mkdir -p nixos-files/var/lib/sops-nix nixos-files/var/lib/sops
+    install -m 600 "$SRC" nixos-files/var/lib/sops-nix/key.txt
+    install -m 600 "$SRC" nixos-files/var/lib/sops/age-key.txt
+    echo "Staged the PQ identity for {{ HOST }} into nixos-files/ (public key: $(grep -m1 '^# public key:' "$SRC" | cut -c15-45)...)"

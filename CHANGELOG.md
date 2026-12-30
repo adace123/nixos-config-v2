@@ -142,12 +142,15 @@ commit kinds that are exempt, live in
 - fix(omp): use display.toolActivity, which replaced hideToolActivity
 - feat(omp): route slow, plan and commit to Muse Ember 1.1
 - refactor(omniwm): split the module by concern, share the watcher plumbing and take OmniWM from the input
+- feat(omniwm): restyle the OmniShell bar after the Gruvbox sketchybar setup
 - chore(gitignore): ignore local agent, ruff cache and nginx log artifacts
 - chore(flake): make nixvim, omp, hermes-agent and the darwin-x64 pins follow our nixpkgs
 - refactor(nixos): share the restic to R2 job scaffolding in restic-backup.nix
 - refactor(nixvim): express the keymaps as a table instead of 70 attribute sets
 - refactor(nixos): move dathomir's inline host configuration into hosts/dathomir
 - refactor: remove obsolete overrides, harden workflows/scripts, and deduplicate NixOS modules
+- feat(omp): move security review to minimax-m4 and re-point the dead flint free fallback leg
+- chore(flake): follow oh-my-pi main for omp instead of editing a release tag
 
 ### Fixed
 
@@ -250,6 +253,10 @@ commit kinds that are exempt, live in
 - fix(caddy): refresh the 2.11.9 vendor hash so clean-checkout deploys build
 - fix(audiobookshelf): pin the fork's server and client npm dependency hashes
 - fix(omniwm): cap the bar's watcher logs and restart the job that owns each
+- fix(omniwm): keep the OmniShell bar split around the notch at 28pt
+- fix(omniwm): move the Kiri widget to the right end of the trailing lane so the notch cannot cover it
+- fix(pi): send the Command Code session id via models.json compat
+- fix(omp): force file-based Antigravity CLI credentials so antigravity-cli login works on macOS
 
 ### Security
 
@@ -257,6 +264,7 @@ commit kinds that are exempt, live in
 - feat(home): hold package releases back a week across npm, pnpm, bun and uv
 - feat(git): run gitleaks on every commit with a chained global hooksPath
 - security: move SOPS secrets to post-quantum age recipients and run Tailscale 1.106.3 for ML-KEM WireGuard handshakes
+- security: move Caddy to P-384/TLS 1.3, rotate the PQ key backup, and guard PQ SOPS keys
 - fix(omniwm): refuse a non-loopback Host or Origin on the bar's loopback bridges
 
 ## [2026.10.07.3] - 2026-10-07

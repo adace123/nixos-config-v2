@@ -218,9 +218,13 @@ uniq -c | sort -rn | head` narrows down before the cap hides the evidence.
 3. Prepare the age key so secrets can be decrypted on the target:
 
    ```bash
-   mkdir -p nixos-files/var/lib/sops-nix
-   cp ~/.config/sops/age/host-keys/coruscant.txt nixos-files/var/lib/sops-nix/key.txt
+   just stage-sops-key coruscant
    ```
+
+   This copies the host's post-quantum key (`~/.config/sops/age/pq/<host>.txt`)
+   into `nixos-files/` and refuses a legacy X25519 identity — the secrets files
+   are PQ-only, so a legacy key cannot decrypt them. `just nixos-init` aborts
+   before installing if the staged key is missing or not post-quantum.
 
 4. Run the one-shot installer:
 
@@ -403,7 +407,7 @@ The SOPS age key must be present at `/var/lib/sops-nix/key.txt` before NixOS
 activates. The `just nixos-init` command copies it automatically via the
 `nixos-files/` mechanism.
 
-`nixos-files/` is a git-tracked directory that stages files onto a freshly
+`nixos-files/` is a **gitignored** directory that stages files onto a freshly
 provisioned target during `nixos-init` (which uses `nixos-anywhere`). It
 mirrors the target's filesystem read-only to place files that must exist
 before first activation — primarily the decryption keys:
@@ -415,20 +419,27 @@ nixos-files/
     └── sops-nix/key.txt      # staging path used by `just nixos-init`
 ```
 
-Both paths are typically populated by copying that host's age key (one key per
-host — see [docs/secrets.md](secrets.md)):
+Both paths are populated with that host's **post-quantum** age key (one key per
+host — see [docs/secrets.md](secrets.md)) by the staging recipe, which refuses a
+legacy X25519 identity:
 
 ```bash
-mkdir -p nixos-files/var/lib/sops-nix
-cp ~/.config/sops/age/host-keys/coruscant.txt nixos-files/var/lib/sops-nix/key.txt
+just stage-sops-key coruscant   # or threepio, before flashing its SD image
 ```
 
-These are **private key files** — keep them out of public history. For an already
-running host, copy the key manually if it is ever lost:
+The directory currently holds coruscant's PQ key. Swap it with `stage-sops-key
+threepio` before flashing the threepio SD image. These are **private key files**
+— keep them out of public history. For an already running host, copy the key
+manually if it is ever lost:
 
 ```bash
 just install-sops-key coruscant root@coruscant.local
 ```
+
+`just nixos-deploy` refuses to deploy to a host whose
+`/var/lib/sops-nix/key.txt` has no post-quantum identity, so a host that only
+has its legacy X25519 key (threepio, until it is back online) fails before the
+switch instead of at activation.
 
 See [docs/secrets.md](secrets.md) for the full secrets workflow.
 

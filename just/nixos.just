@@ -78,8 +78,15 @@ nixos-init TARGET="" CONFIG=NINSTALL:
     EXTRA_FILES_ARGS=()
     if [ -d ./nixos-files ]; then
         EXTRA_FILES_ARGS+=(--extra-files ./nixos-files)
-    else
-        echo "No ./nixos-files directory found; continuing without extra files."
+    fi
+    # The secrets files are PQ-only: the staged identity must be post-quantum or
+    # the host cannot decrypt them at first activation. Catch a missing or legacy
+    # key here instead of after the install.
+    KEY_FILE=./nixos-files/var/lib/sops-nix/key.txt
+    if [ ! -f "$KEY_FILE" ] || ! grep -q '^AGE-SECRET-KEY-PQ-' "$KEY_FILE"; then
+        echo "ERROR: $KEY_FILE is missing or not a post-quantum age identity." >&2
+        echo "       Stage the host's PQ key first: just stage-sops-key {{ NHOST }}" >&2
+        exit 1
     fi
     TARGET="{{ TARGET }}"
     if [ -z "$TARGET" ]; then
@@ -516,13 +523,31 @@ nixos-remote-build TARGET="":
 nixos-deploy TARGET="":
     #!/usr/bin/env bash
     set -euo pipefail
-    just nixos-remote-build "{{ TARGET }}"
     TARGET="{{ TARGET }}"
     if [ -z "$TARGET" ]; then
         TARGET="{{ NHOST }}.local"
     fi
     export NIX_SSHOPTS="${NIX_SSHOPTS:+$NIX_SSHOPTS }-4"
     read -r -a ssh_opts <<<"$NIX_SSHOPTS"
+
+    # Preflight: every secrets file is encrypted to post-quantum (age1pq)
+    # recipients only, so a host whose /var/lib/sops-nix/key.txt still holds only
+    # a legacy X25519 identity cannot decrypt them and activation fails after the
+    # switch. Catch that before building (threepio, 2026-12: offline with only
+    # its legacy key while its files are PQ-only).
+    pq_check=0
+    ssh -o BatchMode=yes "${ssh_opts[@]}" root@"$TARGET" \
+        'grep -q "^AGE-SECRET-KEY-PQ-" /var/lib/sops-nix/key.txt 2>/dev/null' || pq_check=$?
+    if [ "$pq_check" -eq 1 ]; then
+        echo "ERROR: root@$TARGET has no post-quantum SOPS identity in /var/lib/sops-nix/key.txt." >&2
+        echo "       Install it first: just install-sops-key {{ NHOST }} root@$TARGET" >&2
+        exit 1
+    elif [ "$pq_check" -ne 0 ]; then
+        echo "ERROR: cannot SSH to root@$TARGET to verify its SOPS key (ssh exited $pq_check)." >&2
+        exit 1
+    fi
+
+    just nixos-remote-build "{{ TARGET }}"
 
     BUILD_HOST="{{ BUILD_HOST }}"
     build_here=0

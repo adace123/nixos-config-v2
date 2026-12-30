@@ -84,21 +84,23 @@ Two operational rules:
 - **Threepio must get its key before its next switch.** It is offline and still
   has only its legacy X25519 key on disk, but its files are PQ-only now. Run
   `just install-sops-key threepio <target>` before the next activation; see the
-  TODO in `.sops.yaml`.
+  TODO in `.sops.yaml`. `just nixos-deploy` now refuses to deploy to a host whose
+  `/var/lib/sops-nix/key.txt` has no post-quantum identity, so this fails before
+  the switch instead of at activation.
 
 Fresh PQ keys are generated with `age-keygen -pq`. Existing hosts keep their old
 identity on disk for rollback generations; `just install-sops-key` appends the
 new identity instead of replacing the file.
 
 The PQ private keys exist only under `~/.config/sops/age/pq/` (the `op` service
-account is read-only). An encrypted backup lives at
-`~/.config/sops/age/pq-backup-2026-12-03.tar.age`, encrypted to the legacy admin
-key that is backed up in 1Password. Refresh it after key changes:
+account is read-only). The encrypted backup (`~/.config/sops/age/pq-backup-*.tar.age`)
+is encrypted to the **post-quantum** `admin_pq` recipient from `.sops.yaml` —
+not the legacy X25519 admin key, which was harvest-now/decrypt-later exposed.
+`just backup-sops-pq` writes a fresh archive, verifies it decrypts with the PQ
+admin key, and deletes the superseded backups:
 
 ```bash
-tar -czf - -C ~/.config/sops age/pq admin-keys.txt age/keys.txt \
-  | age -r age1sgfy6dm4jg72eqx2rw0003cxrt8rkr6q0pp395djh99jwsulw52sc5pv7l \
-  > ~/.config/sops/age/pq-backup-$(date +%Y-%m-%d).tar.age
+just backup-sops-pq
 ```
 
 ## Prerequisites
@@ -155,13 +157,15 @@ then `~/.config/sops/age/pq/<host>.txt`, then the legacy X25519 sources. It
 **appends** the identity to `/var/lib/sops-nix/key.txt` (mode 0600), so the old
 key remains for rollback generations.
 
-For a fresh provision (nixos-anywhere / SD image), copy the PQ key into
-`nixos-files/var/lib/sops-nix/key.txt` before flashing instead:
+For a fresh provision (nixos-anywhere / SD image), stage the PQ key into
+`nixos-files/` before flashing instead:
 
 ```bash
-mkdir -p nixos-files/var/lib/sops-nix
-cp ~/.config/sops/age/pq/coruscant.txt nixos-files/var/lib/sops-nix/key.txt
+just stage-sops-key coruscant   # or threepio
 ```
+
+The recipe refuses a legacy X25519 identity; `just nixos-init` aborts if the
+staged key is missing or not post-quantum.
 
 On the macOS workstation, the host key lives at the standard home-manager path:
 

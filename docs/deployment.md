@@ -213,9 +213,8 @@ See [docs/nixos.md](nixos.md) for the full provisioning walkthrough.
 Quick reference:
 
 ```bash
-# 1. Prepare the host's age key (one key per host — see docs/secrets.md)
-mkdir -p nixos-files/var/lib/sops-nix
-cp ~/.config/sops/age/host-keys/coruscant.txt nixos-files/var/lib/sops-nix/key.txt
+# 1. Prepare the host's post-quantum age key (one key per host — see docs/secrets.md)
+just stage-sops-key coruscant
 
 # 2. Boot Pi from installer SD card, then:
 just nixos-init                  # default: coruscant-installer.local
